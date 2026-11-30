@@ -76,6 +76,8 @@ export interface EcommerceProductRow {
   innerBoxDimensions?: string | null;
   innerBoxWeight?: number | string | null;
   innerBoxWeightUom?: string | null;
+  unitsPerInnerBox?: number | string | null;
+  enforceInnerBoxMultiples?: boolean | null;
   masterCartonDimensions?: string | null;
   unitsPerMasterCarton?: number | string | null;
   masterCartonWeightKg?: number | string | null;
@@ -223,6 +225,8 @@ function asSpecifications(value: unknown): [string, string][] {
         k === 'innerBoxWeight' ||
         k === 'innerBoxWeightUom' ||
         k === 'innerBoxDimensionUom' ||
+        k === 'unitsPerInnerBox' ||
+        k === 'enforceInnerBoxMultiples' ||
         k === 'masterCartonId' ||
         k === 'masterCartonName' ||
         k === 'masterCartonDimensions' ||
@@ -445,6 +449,12 @@ function mapProductRow(
   })();
 
   const enforceCartonMultiples = Boolean(specsObj.enforceCartonMultiples ?? (row as any).enforceCartonMultiples);
+  const unitsPerInnerBox = (() => {
+    const raw = specsObj.unitsPerInnerBox ?? (row as any).unitsPerInnerBox;
+    const n = asFiniteNumber(raw);
+    return n !== null && n > 0 ? Math.floor(n) : undefined;
+  })();
+  const enforceInnerBoxMultiples = Boolean(specsObj.enforceInnerBoxMultiples ?? (row as any).enforceInnerBoxMultiples);
   const descriptionBlocks = Array.isArray(specsObj.descriptionBlocks)
     ? (specsObj.descriptionBlocks as Product['descriptionBlocks'])
     : undefined;
@@ -476,6 +486,8 @@ function mapProductRow(
     innerBoxDimensions,
     innerBoxWeight,
     innerBoxWeightUom,
+    unitsPerInnerBox,
+    enforceInnerBoxMultiples,
     masterCartonDimensions,
     unitsPerMasterCarton,
     masterCartonWeightKg,

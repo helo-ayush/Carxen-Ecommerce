@@ -15,10 +15,16 @@ export type WholesaleQtyRules = {
  * When `enforceCartonMultiples` is enabled and `unitsPerMasterCarton > 1`,
  * quantities strictly move in multiples of `unitsPerMasterCarton` (e.g. 12, 24, 36).
  */
-export function getWholesaleQtyRules(product: Pick<Product, 'b2bMoq' | 'unitsPerMasterCarton' | 'enforceCartonMultiples'>): WholesaleQtyRules {
+export function getWholesaleQtyRules(
+  product: Pick<Product, 'b2bMoq' | 'unitsPerMasterCarton' | 'enforceCartonMultiples' | 'unitsPerInnerBox' | 'enforceInnerBoxMultiples'>,
+): WholesaleQtyRules {
   const moq = Math.max(1, Math.floor(product.b2bMoq || 5));
-  const packSize = Math.max(1, Math.floor(product.unitsPerMasterCarton || 1));
-  const enforcePack = Boolean(product.enforceCartonMultiples && packSize > 1);
+  const cartonPack = Math.max(1, Math.floor(product.unitsPerMasterCarton || 1));
+  const innerBoxPack = Math.max(1, Math.floor(product.unitsPerInnerBox || 1));
+  const enforceCarton = Boolean(product.enforceCartonMultiples && cartonPack > 1);
+  const enforceInner = Boolean(!enforceCarton && product.enforceInnerBoxMultiples && innerBoxPack > 1);
+  const packSize = enforceCarton ? cartonPack : enforceInner ? innerBoxPack : cartonPack;
+  const enforcePack = enforceCarton || enforceInner;
   const step = enforcePack ? packSize : 1;
   const minQty = enforcePack ? Math.ceil(moq / packSize) * packSize : moq;
 
@@ -30,7 +36,7 @@ export function getWholesaleQtyRules(product: Pick<Product, 'b2bMoq' | 'unitsPer
  * respecting `minQty`, `step` (pack-size multiples if enforced), and optional `maxQty` (stock).
  */
 export function snapWholesaleQty(
-  product: Pick<Product, 'b2bMoq' | 'unitsPerMasterCarton' | 'enforceCartonMultiples'>,
+  product: Pick<Product, 'b2bMoq' | 'unitsPerMasterCarton' | 'enforceCartonMultiples' | 'unitsPerInnerBox' | 'enforceInnerBoxMultiples'>,
   rawQty: number,
   maxQty?: number | null,
 ): number {
@@ -59,7 +65,7 @@ export function snapWholesaleQty(
  * Steps quantity up (+1 or +packSize) or down (-1 or -packSize) cleanly without abnormal jumps.
  */
 export function stepWholesaleQty(
-  product: Pick<Product, 'b2bMoq' | 'unitsPerMasterCarton' | 'enforceCartonMultiples'>,
+  product: Pick<Product, 'b2bMoq' | 'unitsPerMasterCarton' | 'enforceCartonMultiples' | 'unitsPerInnerBox' | 'enforceInnerBoxMultiples'>,
   currentQty: number,
   direction: 1 | -1,
   maxQty?: number | null,

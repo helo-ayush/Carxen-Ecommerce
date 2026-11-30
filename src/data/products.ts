@@ -105,6 +105,8 @@ export interface Product {
   innerBoxDimensions?: string | null;
   innerBoxWeight?: number | null;
   innerBoxWeightUom?: string | null;
+  unitsPerInnerBox?: number | null;
+  enforceInnerBoxMultiples?: boolean | null;
   masterCartonDimensions?: string | null;
   unitsPerMasterCarton?: number | null;
   masterCartonWeightKg?: number | null;

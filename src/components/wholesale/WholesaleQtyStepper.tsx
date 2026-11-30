@@ -10,7 +10,7 @@ import {
 } from '@/lib/storefront/wholesale-qty';
 
 export interface WholesaleQtyStepperProps {
-  product: Pick<Product, 'n' | 'b2bMoq' | 'unitsPerMasterCarton' | 'enforceCartonMultiples'>;
+  product: Pick<Product, 'n' | 'b2bMoq' | 'unitsPerMasterCarton' | 'enforceCartonMultiples' | 'unitsPerInnerBox' | 'enforceInnerBoxMultiples'>;
   value: number;
   maxQty?: number | null;
   disabled?: boolean;

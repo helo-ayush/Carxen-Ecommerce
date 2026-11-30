@@ -1293,6 +1293,11 @@ function WholesaleProductDetailContent({ product }: { product: Product }) {
                         Carton Multiples Enforced: Wholesale orders must be in multiples of {product.unitsPerMasterCarton || product.b2bMoq || 5} units.
                       </li>
                     )}
+                    {product.enforceInnerBoxMultiples && (
+                      <li style={{ color: '#b91c1c', fontWeight: 600 }}>
+                        Inner Box Multiples Enforced: Wholesale orders must be in multiples of {product.unitsPerInnerBox || product.b2bMoq || 5} units.
+                      </li>
+                    )}
                     <li>Heavy-duty corrugated outer shipper sealed for surface &amp; express freight</li>
                     <li>Master outer shipper packed in batch multiples of <strong>{product.unitsPerMasterCarton || product.b2bMoq || 5} sets</strong></li>
                     <li>Dual-sided barcode &amp; part number labels for stockroom racking &amp; scanning</li>
