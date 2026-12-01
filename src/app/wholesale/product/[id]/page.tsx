@@ -18,6 +18,7 @@ import {
 } from '@/lib/storefront/categories';
 import { ProductArt } from '@/components/ProductArt';
 import { ModularDescription } from '@/components/storefront/ModularDescription';
+import { InstallationVideoEmbed } from '@/components/storefront/InstallationVideoEmbed';
 import { WholesaleProductCard } from '@/components/wholesale/WholesaleProductCard';
 import { WholesaleQtyStepper } from '@/components/wholesale/WholesaleQtyStepper';
 import { getWholesaleQtyRules } from '@/lib/storefront/wholesale-qty';
@@ -1191,17 +1192,10 @@ function WholesaleProductDetailContent({ product }: { product: Product }) {
                     </div>
                   )}
                   {installationDetails.videoUrl && (
-                    <a
-                      href={installationDetails.videoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="ws-btn-secondary"
-                      style={{ fontSize: '12px', padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: '6px', textDecoration: 'none' }}
-                    >
-                      <PlayCircle size={14} />
-                      <span>Watch Installation Video</span>
-                      <ExternalLink size={12} />
-                    </a>
+                    <InstallationVideoEmbed
+                      url={installationDetails.videoUrl}
+                      buttonLabel="Watch Installation Video"
+                    />
                   )}
                 </div>
               )}

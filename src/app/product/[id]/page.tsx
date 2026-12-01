@@ -27,6 +27,7 @@ import { CatalogState } from '@/components/CatalogState';
 import { ProductArt } from '@/components/ProductArt';
 import { ProductCard } from '@/components/ProductCard';
 import { ModularDescription } from '@/components/storefront/ModularDescription';
+import { InstallationVideoEmbed } from '@/components/storefront/InstallationVideoEmbed';
 import { Footer } from '@/components/Footer';
 
 // shadcn UI components
@@ -1328,16 +1329,10 @@ function ProductDetailContent({ product }: { product: Product }) {
                       </div>
 
                       {installationDetails.videoUrl && (
-                        <a
-                          href={installationDetails.videoUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="ps-install-video-btn"
-                        >
-                          <PlayCircle size={15} />
-                          <span>Watch Video Tutorial</span>
-                          <ExternalLink size={12} />
-                        </a>
+                        <InstallationVideoEmbed
+                          url={installationDetails.videoUrl}
+                          buttonLabel="Watch Video Tutorial"
+                        />
                       )}
                     </div>
                   )}
