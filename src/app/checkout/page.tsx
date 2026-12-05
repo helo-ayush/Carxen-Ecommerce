@@ -319,15 +319,57 @@ export default function CheckoutPage() {
   const couponDiscount = couponValidation?.valid ? couponValidation.discountAmount : 0;
   const discountedProductSubtotal = Math.max(0, cartSubtotal - couponDiscount);
 
-  // Dynamic Shipping & Bulky Cargo Rules configured by Store Owner
+  // Dynamic Shipping & Bulky Cargo Rules configured by Store Owner (including 3PL rates)
   const shippingConfig = storefrontConfig?.shipping;
   const b2cShipping = shippingConfig?.b2c;
-  const standardFee = typeof b2cShipping?.standardFee === 'number' ? b2cShipping.standardFee : 99;
+  const thirdPartyCfg = shippingConfig?.thirdPartyLogistics;
+  const isThirdPartyMode = Boolean(thirdPartyCfg && thirdPartyCfg.mode !== 'in_house');
+  const useLive3plRates = Boolean(isThirdPartyMode && thirdPartyCfg?.rateMode === 'live_carrier_rates');
+
+  const staticStandardFee = typeof b2cShipping?.standardFee === 'number' ? b2cShipping.standardFee : 99;
   const freeDeliveryThreshold = typeof b2cShipping?.freeDeliveryThreshold === 'number' ? b2cShipping.freeDeliveryThreshold : 1499;
   const expressAirEnabled = b2cShipping?.expressAirEnabled !== false;
-  const expressAirFee = typeof b2cShipping?.expressAirFee === 'number' ? b2cShipping.expressAirFee : 199;
+  const staticExpressAirFee = typeof b2cShipping?.expressAirFee === 'number' ? b2cShipping.expressAirFee : 199;
   const codHandlingFee = typeof b2cShipping?.codFee === 'number' ? b2cShipping.codFee : 0;
   const enableFreeDeliveryHint = b2cShipping?.enableFreeDeliveryHint !== false;
+
+  const totalChargeableWeightKg = cartEntries.reduce((sum, entry) => {
+    const unitWt =
+      typeof entry.product.innerBoxWeight === 'number' && entry.product.innerBoxWeight > 0
+        ? entry.product.innerBoxWeightUom === 'g'
+          ? entry.product.innerBoxWeight / 1000
+          : entry.product.innerBoxWeight
+        : 0.5;
+    const dimMatches = (entry.product.innerBoxDimensions || entry.product.packageDimensions || '').match(/[\d.]+/g);
+    let volWt = 0;
+    if (dimMatches && dimMatches.length >= 3) {
+      const l = parseFloat(dimMatches[0]);
+      const w = parseFloat(dimMatches[1]);
+      const h = parseFloat(dimMatches[2]);
+      if (Number.isFinite(l) && Number.isFinite(w) && Number.isFinite(h)) {
+        volWt = (l * w * h) / 5000;
+      }
+    }
+    return sum + Math.max(unitWt, volWt) * Math.max(1, entry.qty);
+  }, 0);
+
+  const weightSlabs500g = Math.max(1, Math.ceil((totalChargeableWeightKg * 1000) / 500));
+  const ratePer500g = typeof thirdPartyCfg?.ratePer500g === 'number' ? thirdPartyCfg.ratePer500g : 65;
+  const expressMult = typeof thirdPartyCfg?.expressMultiplier === 'number' && thirdPartyCfg.expressMultiplier >= 1 ? thirdPartyCfg.expressMultiplier : 1.75;
+  const standardFee = useLive3plRates
+    ? ratePer500g > 0
+      ? Math.round(weightSlabs500g * ratePer500g)
+      : typeof thirdPartyCfg?.fallbackStandardFee === 'number'
+        ? thirdPartyCfg.fallbackStandardFee
+        : staticStandardFee
+    : staticStandardFee;
+  const expressAirFee = useLive3plRates
+    ? standardFee > 0
+      ? Math.round(standardFee * expressMult)
+      : typeof thirdPartyCfg?.fallbackExpressFee === 'number'
+        ? thirdPartyCfg.fallbackExpressFee
+        : staticExpressAirFee
+    : staticExpressAirFee;
 
   const bulkyConfig = shippingConfig?.bulky;
   const bulkyEnabled = bulkyConfig?.enabled !== false;
