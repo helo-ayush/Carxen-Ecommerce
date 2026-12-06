@@ -16,7 +16,7 @@ import { WholesaleIcon } from '@/components/wholesale/WholesaleIcon';
 import { WholesaleProductCard } from '@/components/wholesale/WholesaleProductCard';
 import { VehicleFilterBar } from '@/components/storefront/VehicleFilterBar';
 import { CatalogState } from '@/components/CatalogState';
-import { Plus, Minus, X, ArrowRight, Check, LayoutGrid, TableProperties, Sparkles, Filter, Layers } from 'lucide-react';
+import { Plus, Minus, X, ArrowRight, Check, LayoutGrid, TableProperties, Sparkles, Filter, Layers, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import '../wholesale.css';
 
 // Vehicle Brands and Models are dynamically aggregated from VEDA catalog products below.
@@ -228,8 +228,35 @@ export default function WholesaleCatalogPage() {
   }, [products]);
   const [selectedBrand, setSelectedBrand] = useState<string>('All Brands');
   const [selectedModel, setSelectedModel] = useState<string>('all');
+  const [showVehicleFilters, setShowVehicleFilters] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [rowQuantities, setRowQuantities] = useState<Record<number, number>>({});
+
+  const activeFilterCount = [
+    selectedMasterGroup !== 'all',
+    selectedCategory !== 'all',
+    selectedBrand !== 'All Brands',
+    selectedModel !== 'all',
+    Boolean(selectedYear),
+    Boolean(selectedFuel),
+    Boolean(search.trim()),
+  ].filter(Boolean).length;
+
+  const hasVehicleFilter =
+    selectedBrand !== 'All Brands' ||
+    selectedModel !== 'all' ||
+    Boolean(selectedYear) ||
+    Boolean(selectedFuel);
+
+  const resetAllFilters = () => {
+    setSearch('');
+    setSelectedMasterGroup('all');
+    setSelectedCategory('all');
+    setSelectedBrand('All Brands');
+    setSelectedModel('all');
+    setSelectedYear('');
+    setSelectedFuel('');
+  };
 
   const getProductMoq = (p: Product) => getWholesaleQtyRules(p).minQty;
 
@@ -541,34 +568,20 @@ export default function WholesaleCatalogPage() {
         </div>
       </div>
 
-      {/* Multi-Vehicle & Category Filter Toolbar */}
+      {/* Compact B2B Filter Toolbar (Option B + C) */}
       <div className="ws-filter-toolbar">
-        <VehicleFilterBar
-          title="Filter Wholesale Catalog by Vehicle (Make ➔ Model ➔ Year ➔ Fuel)"
-          includeUniversal={includeUniversalFit}
-          onToggleUniversal={setIncludeUniversalFit}
-          value={{
-            brand: selectedBrand === 'All Brands' ? '' : selectedBrand,
-            model: selectedModel === 'all' ? '' : selectedModel,
-            year: selectedYear,
-            fuel: selectedFuel,
-          }}
-          onChange={(next) => {
-            setSelectedBrand(next.brand || 'All Brands');
-            setSelectedModel(next.model || 'all');
-            setSelectedYear(next.year);
-            setSelectedFuel(next.fuel);
-          }}
-        />
-        <div className="ws-filter-row-primary">
-          <div className="ws-search-input-wrap">
+        <div
+          className="ws-filter-row-primary"
+          style={{ flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}
+        >
+          <div className="ws-search-input-wrap" style={{ flex: '1 1 240px', minWidth: '200px' }}>
             <span className="ws-search-icon">
               <WholesaleIcon name="search" size={17} />
             </span>
             <input
               type="text"
               className="ws-search-input"
-              placeholder="Search by part number, title, or vehicle model (e.g. Creta, Thar, Scorpio, Nexon)…"
+              placeholder="Search SKU, part name, or vehicle model…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -585,217 +598,231 @@ export default function WholesaleCatalogPage() {
             )}
           </div>
 
-          {availableModels.length > 0 && (
-            <div style={{ marginLeft: 'auto' }}>
+          {categoryTree.length > 0 ? (
+            <>
               <select
-                value={selectedModel}
-                onChange={(e) => setSelectedModel(e.target.value)}
-                aria-label="Filter by Vehicle Model"
+                value={selectedMasterGroup}
+                onChange={(e) => handleSelectMasterGroup(e.target.value)}
+                aria-label="Filter by Department"
                 style={{
                   height: '38px',
                   borderRadius: '8px',
                   border: '1px solid #e2e8f0',
-                  padding: '0 12px',
+                  padding: '0 10px',
                   fontSize: '13px',
                   fontWeight: 600,
-                  color: '#0f172a',
-                  background: '#ffffff',
+                  color: selectedMasterGroup !== 'all' ? '#be123c' : '#0f172a',
+                  background: selectedMasterGroup !== 'all' ? '#fff1f2' : '#ffffff',
                   outline: 'none',
+                  maxWidth: '190px',
                 }}
               >
-                <option value="all">All {selectedBrand} Models</option>
-                {availableModels.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
+                <option value="all">All Departments ({products.length})</option>
+                {categoryTree.map((group) => {
+                  const count = masterCounts.get(group.id) ?? group.totalProductCount ?? 0;
+                  return (
+                    <option key={group.id} value={group.id}>
+                      {group.name} ({count})
+                    </option>
+                  );
+                })}
               </select>
-            </div>
+
+              {availableSubcategories.length > 0 && (
+                <select
+                  value={selectedCategory}
+                  onChange={(e) => handleSelectSubCategory(e.target.value)}
+                  aria-label="Filter by Subcategory"
+                  style={{
+                    height: '38px',
+                    borderRadius: '8px',
+                    border: '1px solid #e2e8f0',
+                    padding: '0 10px',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    color: selectedCategory !== 'all' ? '#be123c' : '#0f172a',
+                    background: selectedCategory !== 'all' ? '#fff1f2' : '#ffffff',
+                    outline: 'none',
+                    maxWidth: '190px',
+                  }}
+                >
+                  <option value="all">
+                    {activeMasterGroupObj ? `All ${activeMasterGroupObj.name}` : 'All Subcategories'}
+                  </option>
+                  {availableSubcategories.map((sub) => {
+                    const count = subCounts.get(sub.id) ?? sub.productCount ?? 0;
+                    return (
+                      <option key={sub.id} value={sub.id}>
+                        {sub.name} ({count})
+                      </option>
+                    );
+                  })}
+                </select>
+              )}
+            </>
+          ) : (
+            <select
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              aria-label="Filter by Category"
+              style={{
+                height: '38px',
+                borderRadius: '8px',
+                border: '1px solid #e2e8f0',
+                padding: '0 10px',
+                fontSize: '13px',
+                fontWeight: 600,
+                color: selectedCategory !== 'all' ? '#be123c' : '#0f172a',
+                background: selectedCategory !== 'all' ? '#fff1f2' : '#ffffff',
+                outline: 'none',
+                maxWidth: '190px',
+              }}
+            >
+              <option value="all">All Categories</option>
+              {dynamicCategories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.label}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <select
+            value={selectedBrand}
+            onChange={(e) => {
+              setSelectedBrand(e.target.value);
+              setSelectedModel('all');
+            }}
+            aria-label="Filter by Vehicle Brand"
+            style={{
+              height: '38px',
+              borderRadius: '8px',
+              border: '1px solid #e2e8f0',
+              padding: '0 10px',
+              fontSize: '13px',
+              fontWeight: 600,
+              color: selectedBrand !== 'All Brands' ? '#be123c' : '#0f172a',
+              background: selectedBrand !== 'All Brands' ? '#fff1f2' : '#ffffff',
+              outline: 'none',
+              maxWidth: '170px',
+            }}
+          >
+            {vehicleBrands.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+
+          {availableModels.length > 0 && (
+            <select
+              value={selectedModel}
+              onChange={(e) => setSelectedModel(e.target.value)}
+              aria-label="Filter by Vehicle Model"
+              style={{
+                height: '38px',
+                borderRadius: '8px',
+                border: '1px solid #e2e8f0',
+                padding: '0 10px',
+                fontSize: '13px',
+                fontWeight: 600,
+                color: selectedModel !== 'all' ? '#be123c' : '#0f172a',
+                background: selectedModel !== 'all' ? '#fff1f2' : '#ffffff',
+                outline: 'none',
+                maxWidth: '170px',
+              }}
+            >
+              <option value="all">All {selectedBrand} Models</option>
+              {availableModels.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowVehicleFilters((v) => !v)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              height: '38px',
+              padding: '0 12px',
+              borderRadius: '8px',
+              border: showVehicleFilters || hasVehicleFilter ? '1px solid #e11d48' : '1px solid #e2e8f0',
+              background: showVehicleFilters || hasVehicleFilter ? '#fff1f2' : '#ffffff',
+              color: showVehicleFilters || hasVehicleFilter ? '#be123c' : '#0f172a',
+              fontSize: '13px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+            aria-expanded={showVehicleFilters}
+            title="Toggle detailed vehicle fitment filters (Make, Model, Year, Fuel)"
+          >
+            <SlidersHorizontal size={14} />
+            <span>Vehicle Fit</span>
+            {hasVehicleFilter && (
+              <span
+                style={{
+                  width: '7px',
+                  height: '7px',
+                  borderRadius: '999px',
+                  background: '#e11d48',
+                }}
+              />
+            )}
+          </button>
+
+          {activeFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                height: '38px',
+                padding: '0 12px',
+                borderRadius: '8px',
+                border: '1px solid rgba(225, 29, 72, 0.3)',
+                background: 'rgba(225, 29, 72, 0.06)',
+                color: '#be123c',
+                fontSize: '13px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+              title="Reset all active filters"
+            >
+              <RotateCcw size={13} />
+              <span>Reset ({activeFilterCount})</span>
+            </button>
           )}
         </div>
 
-        {/* Multi-Vehicle Brand Filter Chips */}
-        <div className="ws-brand-chips-row">
-          <span className="ws-brand-chips-label">Vehicle Brand:</span>
-          {vehicleBrands.map((b) => (
-            <button
-              key={b}
-              type="button"
-              className={`ws-category-chip ${selectedBrand === b ? 'active' : ''}`}
-              style={{ fontSize: '12px', padding: '4px 12px' }}
-              onClick={() => {
-                setSelectedBrand(b);
-                setSelectedModel('all');
+        {/* Collapsible Vehicle Fitment Tray (Year, Fuel, Universal Toggle) */}
+        {showVehicleFilters && (
+          <div style={{ marginTop: '12px' }}>
+            <VehicleFilterBar
+              title="Filter Wholesale Catalog by Vehicle (Make ➔ Model ➔ Year ➔ Fuel)"
+              includeUniversal={includeUniversalFit}
+              onToggleUniversal={setIncludeUniversalFit}
+              value={{
+                brand: selectedBrand === 'All Brands' ? '' : selectedBrand,
+                model: selectedModel === 'all' ? '' : selectedModel,
+                year: selectedYear,
+                fuel: selectedFuel,
               }}
-            >
-              {b}
-            </button>
-          ))}
-        </div>
-
-        {/* Two-Tier B2C-Style Category Hierarchy */}
-        {categoryTree.length > 0 ? (
-          <div className="ws-category-hierarchy-container">
-            {/* Tier 1: Master Departments Strip */}
-            <div className="ws-master-cat-strip" aria-label="Master Product Departments">
-              <button
-                type="button"
-                className={`ws-master-cat-tab ${selectedMasterGroup === 'all' && selectedCategory === 'all' ? 'active' : ''}`}
-                onClick={() => handleSelectMasterGroup('all')}
-              >
-                <Layers size={14} />
-                <span>All Departments</span>
-                <span className="ws-master-cat-count">{products.length}</span>
-              </button>
-
-              {categoryTree.map((group) => {
-                const count = masterCounts.get(group.id) ?? group.totalProductCount ?? 0;
-                const isGroupActive = selectedMasterGroup === group.id;
-
-                return (
-                  <button
-                    key={group.id}
-                    type="button"
-                    className={`ws-master-cat-tab ${isGroupActive ? 'active' : ''}`}
-                    onClick={() => handleSelectMasterGroup(group.id)}
-                  >
-                    <span>{group.name}</span>
-                    <span className="ws-master-cat-count">{count}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Tier 2: Subcategory Strip (Contextual) */}
-            {availableSubcategories.length > 0 && (
-              <div className="ws-subcat-strip" aria-label="Product Subcategories">
-                <button
-                  type="button"
-                  className={`ws-subcat-chip ${selectedCategory === 'all' ? 'active' : ''}`}
-                  onClick={() => handleSelectSubCategory('all')}
-                >
-                  <span>
-                    {activeMasterGroupObj ? `All ${activeMasterGroupObj.name}` : 'All Subcategories'}
-                  </span>
-                </button>
-
-                {availableSubcategories.map((sub) => {
-                  const count = subCounts.get(sub.id) ?? sub.productCount ?? 0;
-                  const isSubActive = selectedCategory === sub.id;
-
-                  return (
-                    <button
-                      key={sub.id}
-                      type="button"
-                      className={`ws-subcat-chip ${isSubActive ? 'active' : ''}`}
-                      onClick={() => handleSelectSubCategory(sub.id)}
-                    >
-                      <span>{sub.name}</span>
-                      <span className="ws-subcat-count">({count})</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        ) : (
-          /* Fallback: Flat dynamic category chips if no tree is configured */
-          <div className="ws-category-chips" style={{ paddingTop: '10px', borderTop: '1px solid var(--ws-border-light)' }}>
-            <button
-              type="button"
-              className={`ws-category-chip ${selectedCategory === 'all' ? 'active' : ''}`}
-              onClick={() => setSelectedCategory('all')}
-            >
-              All Categories
-            </button>
-            {dynamicCategories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                className={`ws-category-chip ${selectedCategory === cat.id ? 'active' : ''}`}
-                onClick={() => setSelectedCategory(cat.id)}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Active Filters Bar if any filter is active */}
-        {(selectedMasterGroup !== 'all' || selectedCategory !== 'all' || selectedBrand !== 'All Brands' || selectedModel !== 'all' || search) && (
-          <div className="ws-active-filters-bar">
-            <span className="ws-active-filters-label">Active Filters:</span>
-            {selectedMasterGroup !== 'all' && activeMasterGroupObj && (
-              <button
-                type="button"
-                className="ws-active-filter-pill"
-                onClick={() => handleSelectMasterGroup('all')}
-                title="Remove department filter"
-              >
-                <span>Dept: {activeMasterGroupObj.name}</span>
-                <X size={12} />
-              </button>
-            )}
-            {selectedCategory !== 'all' && (
-              <button
-                type="button"
-                className="ws-active-filter-pill"
-                onClick={() => setSelectedCategory('all')}
-                title="Remove subcategory filter"
-              >
-                <span>Subcat: {activeSubCategoryObj?.name || selectedCategory}</span>
-                <X size={12} />
-              </button>
-            )}
-            {selectedBrand !== 'All Brands' && (
-              <button
-                type="button"
-                className="ws-active-filter-pill"
-                onClick={() => {
-                  setSelectedBrand('All Brands');
-                  setSelectedModel('all');
-                }}
-                title="Remove vehicle brand filter"
-              >
-                <span>Brand: {selectedBrand}</span>
-                <X size={12} />
-              </button>
-            )}
-            {selectedModel !== 'all' && (
-              <button
-                type="button"
-                className="ws-active-filter-pill"
-                onClick={() => setSelectedModel('all')}
-                title="Remove model filter"
-              >
-                <span>Model: {selectedModel}</span>
-                <X size={12} />
-              </button>
-            )}
-            {search && (
-              <button
-                type="button"
-                className="ws-active-filter-pill"
-                onClick={() => setSearch('')}
-                title="Clear search filter"
-              >
-                <span>Search: &quot;{search}&quot;</span>
-                <X size={12} />
-              </button>
-            )}
-            <button
-              type="button"
-              className="ws-active-filters-clear-btn"
-              onClick={() => {
-                setSearch('');
-                setSelectedMasterGroup('all');
-                setSelectedCategory('all');
-                setSelectedBrand('All Brands');
-                setSelectedModel('all');
+              onChange={(next) => {
+                setSelectedBrand(next.brand || 'All Brands');
+                setSelectedModel(next.model || 'all');
+                setSelectedYear(next.year);
+                setSelectedFuel(next.fuel);
               }}
-            >
-              Reset All
-            </button>
+            />
           </div>
         )}
       </div>

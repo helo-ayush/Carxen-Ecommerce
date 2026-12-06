@@ -1161,6 +1161,31 @@ function ShopContent() {
                     ? `${filteredProducts.length} ${filteredProducts.length === 1 ? 'product' : 'products'}`
                     : 'Loading…'}
                 </span>
+                {activeFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      marginLeft: '8px',
+                      padding: '3px 10px',
+                      borderRadius: '999px',
+                      border: '1px solid rgba(225, 29, 72, 0.28)',
+                      background: 'rgba(225, 29, 72, 0.06)',
+                      color: '#be123c',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                    title="Reset all active filters"
+                  >
+                    <RotateCcw size={11} />
+                    <span>Reset ({activeFilterCount})</span>
+                  </button>
+                )}
               </div>
 
               <div className="shop-sort-wrap">
@@ -1276,113 +1301,6 @@ function ShopContent() {
                 });
               }}
             />
-
-            {/* ACTIVE FILTERS CHIPS */}
-            {hasActiveFilters && (
-              <div className="active-filters-bar" style={{ marginBottom: '16px' }}>
-                <span className="title">Active filters:</span>
-                {collection !== 'all' && (
-                  <button
-                    type="button"
-                    className="active-filter-chip"
-                    onClick={() => handleCollectionSelect('all')}
-                  >
-                    <span>Collection: {collection === 'new' ? 'New Arrivals' : 'Best Sellers'}</span>
-                    <X style={{ width: 12, height: 12 }} />
-                  </button>
-                )}
-                {activeMasterGroupObj && (
-                  <button
-                    type="button"
-                    className="active-filter-chip"
-                    onClick={() => handleGroupSelect('all')}
-                  >
-                    <span>Department: {activeMasterGroupObj.name}</span>
-                    <X style={{ width: 12, height: 12 }} />
-                  </button>
-                )}
-                {category !== 'all' && (
-                  <button
-                    type="button"
-                    className="active-filter-chip"
-                    onClick={() => handleCategorySelect('all', activeMasterGroupObj?.slug ?? null)}
-                  >
-                    <span>Subcategory: {activeCategoryLabel}</span>
-                    <X style={{ width: 12, height: 12 }} />
-                  </button>
-                )}
-                {selectedVehicleBrand !== 'all' && (
-                  <button
-                    type="button"
-                    className="active-filter-chip"
-                    onClick={() => handleVehicleBrandChange('all')}
-                  >
-                    <span>Car: {selectedVehicleBrand}{selectedVehicleModel !== 'all' ? ` ${selectedVehicleModel}` : ''}</span>
-                    <X style={{ width: 12, height: 12 }} />
-                  </button>
-                )}
-                {fitType !== 'all' && (
-                  <button
-                    type="button"
-                    className="active-filter-chip"
-                    onClick={() => setFitType('all')}
-                  >
-                    <span>Fit: {fitType === 'c' ? 'Custom' : 'Universal'}</span>
-                    <X style={{ width: 12, height: 12 }} />
-                  </button>
-                )}
-                {priceTier !== 'all' && (
-                  <button
-                    type="button"
-                    className="active-filter-chip"
-                    onClick={() => setPriceTier('all')}
-                  >
-                    <span>Price: {activePriceBand?.label ?? 'Any'}</span>
-                    <X style={{ width: 12, height: 12 }} />
-                  </button>
-                )}
-                {seriesFilter !== 'all' && (
-                  <button
-                    type="button"
-                    className="active-filter-chip"
-                    onClick={() => handleSeriesChange('all')}
-                  >
-                    <span>Series: {formatSeriesLabel(seriesFilter)}</span>
-                    <X style={{ width: 12, height: 12 }} />
-                  </button>
-                )}
-                {dealsOnly && (
-                  <button
-                    type="button"
-                    className="active-filter-chip"
-                    onClick={() => {
-                      setDealsOnly(false);
-                      updateUrlFilters({ deals: null });
-                    }}
-                  >
-                    <span>Deals Only</span>
-                    <X style={{ width: 12, height: 12 }} />
-                  </button>
-                )}
-                {Boolean(searchQuery.trim()) && (
-                  <button
-                    type="button"
-                    className="active-filter-chip"
-                    onClick={handleClearSearch}
-                  >
-                    <span>Search: &quot;{searchQuery}&quot;</span>
-                    <X style={{ width: 12, height: 12 }} />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={resetAllFilters}
-                  className="active-filter-reset"
-                >
-                  Reset all
-                </button>
-              </div>
-            )}
 
             {/* PRODUCT CATALOG CONTENT */}
             {catalogStatus !== 'ready' ? (
