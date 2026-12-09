@@ -486,18 +486,27 @@ function ProductDetailContent({ product }: { product: Product }) {
   const myCarLabel = `${activeCar.b} ${activeCar.m}`.replace(/\s+/g, ' ').trim();
   const fitTargetLabel = builtFor ?? myCarLabel;
 
-  const isOutOfStock = product.isCustomProduct === true && product.inStock === false;
+  const activeColorVariant = product.colors?.[selectedColorIdx];
+  const effectiveVariantId = activeColorVariant?.variantId ?? product.id;
+  const isOutOfStock =
+    activeColorVariant?.inStock !== undefined
+      ? !activeColorVariant.inStock
+      : product.isCustomProduct === true && product.inStock === false;
   const maxCustomQty =
-    product.isCustomProduct && typeof product.stockCount === 'number'
-      ? Math.max(0, product.stockCount)
-      : null;
+    activeColorVariant?.stockCount !== undefined
+      ? activeColorVariant.stockCount !== null
+        ? Math.max(0, activeColorVariant.stockCount)
+        : null
+      : product.isCustomProduct && typeof product.stockCount === 'number'
+        ? Math.max(0, product.stockCount)
+        : null;
 
   const handleBuyNow = () => {
     if (isOutOfStock) {
-      showToast('This product is currently out of stock.');
+      showToast('This colour is currently out of stock.');
       return;
     }
-    addToCart(product.id, quantity);
+    addToCart(effectiveVariantId, quantity);
     if (!user) {
       showToast('Please sign in to proceed with your order');
       router.push('/login?redirect=/checkout');
@@ -1084,7 +1093,7 @@ function ProductDetailContent({ product }: { product: Product }) {
                     style={isOutOfStock ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
                     onClick={() => {
                       if (isOutOfStock) return;
-                      addToCart(product.id, quantity);
+                      addToCart(effectiveVariantId, quantity);
                       openCart();
                     }}
                   >

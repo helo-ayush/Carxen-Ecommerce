@@ -4,7 +4,7 @@ import React, { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useApp } from '@/context/AppContext';
-import { formatINR } from '@/data/products';
+import { formatINR, resolveStorefrontProductById } from '@/data/products';
 import { CatalogState } from './CatalogState';
 import { ProductArt } from './ProductArt';
 import {
@@ -47,7 +47,7 @@ export function CartDrawer() {
   const cartEntries = useMemo(() => {
     return Object.entries(cart)
       .map(([idStr, qty]) => ({
-        product: products.find((p) => p.id === Number(idStr))!,
+        product: resolveStorefrontProductById(products, Number(idStr))!,
         qty,
       }))
       .filter((item) => !!item.product);

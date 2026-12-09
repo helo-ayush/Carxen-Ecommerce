@@ -9,7 +9,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import type { Product } from '@/data/products';
+import { resolveStorefrontProductById, type Product } from '@/data/products';
 import type { StorefrontCategory } from '@/lib/storefront/types';
 import { loadCatalogProducts } from '@/lib/storefront/catalog-client';
 import {
@@ -1383,7 +1383,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addToCart = (productId: number, qty = 1) => {
-    const p = products.find((x) => x.id === productId);
+    const p = resolveStorefrontProductById(products, productId);
     const moq = (isWholesaleApproved && p?.b2bMoq) ? p.b2bMoq : 1;
 
     if (p?.isCustomProduct && typeof p.stockCount === 'number') {
@@ -1417,7 +1417,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateCartQty = (productId: number, delta: number) => {
-    const p = products.find((x) => x.id === productId);
+    const p = resolveStorefrontProductById(products, productId);
     const moq = (isWholesaleApproved && p?.b2bMoq) ? p.b2bMoq : 1;
 
     let hitStockLimit = false;
@@ -1451,7 +1451,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       delete copy[productId];
       return copy;
     });
-    const p = products.find((x) => x.id === productId);
+    const p = resolveStorefrontProductById(products, productId);
     if (p) showToast('Removed from cart');
   };
 
@@ -1467,7 +1467,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const addToWholesaleBasket = useCallback((productId: number, qty = 1) => {
-    const p = products.find((x) => x.id === productId);
+    const p = resolveStorefrontProductById(products, productId);
     const rules = p ? getWholesaleQtyRules(p) : { moq: 5, minQty: 5, packSize: 1, enforcePack: false, step: 1 };
     const moq = rules.minQty;
     const maxStock = p?.isCustomProduct && typeof p.stockCount === 'number' ? p.stockCount : null;
@@ -1509,7 +1509,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [products]);
 
   const updateWholesaleBasketQty = useCallback((productId: number, qty: number) => {
-    const p = products.find((x) => x.id === productId);
+    const p = resolveStorefrontProductById(products, productId);
     const maxStock = p?.isCustomProduct && typeof p.stockCount === 'number' ? p.stockCount : null;
     if (maxStock !== null && qty > maxStock) {
       showToast(`Only ${maxStock} unit(s) available for ${p?.n}.`);
@@ -1538,7 +1538,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch {}
       return copy;
     });
-    const p = products.find((x) => x.id === productId);
+    const p = resolveStorefrontProductById(products, productId);
     if (p) showToast(`Removed from Wholesale Basket — ${p.n}`);
   }, [products]);
 
@@ -1599,7 +1599,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const wholesaleBasketSubtotal = useMemo(() => {
     return Object.entries(wholesaleBasket).reduce((sum, [idStr, q]) => {
-      const p = products.find((x) => x.id === Number(idStr));
+      const p = resolveStorefrontProductById(products, Number(idStr));
       if (!p) return sum;
       return sum + calculateItemPriceWithOfferLimit(p, q, true).totalPrice;
     }, 0);
@@ -1608,7 +1608,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const toggleFav = (productId: number) => {
     setFav((prev) => {
       const exists = prev.includes(productId);
-      const p = products.find((x) => x.id === productId);
+      const p = resolveStorefrontProductById(products, productId);
       if (exists) {
         if (p) showToast('Removed from Wishlist');
         return prev.filter((id) => id !== productId);
@@ -1709,7 +1709,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const cartSubtotal = useMemo(() => {
     return Object.entries(cart).reduce((total, [idStr, qty]) => {
-      const p = products.find((x) => x.id === Number(idStr));
+      const p = resolveStorefrontProductById(products, Number(idStr));
       if (!p) return total;
       const priceResult = calculateItemPriceWithOfferLimit(p, qty, isWholesaleApproved);
       return total + priceResult.totalPrice;

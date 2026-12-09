@@ -16,7 +16,39 @@ export type ProductColor = {
   hex: string;
   filter?: string;
   images?: string[];
+  variantId?: number;
+  variantSku?: string;
+  price?: number;
+  originalPrice?: number;
+  wholesalePrice?: number;
+  stockCount?: number | null;
+  inStock?: boolean;
 };
+
+export function resolveStorefrontProductById(products: Product[], productId: number): Product | undefined {
+  const direct = products.find((p) => p.id === productId);
+  if (direct) return direct;
+  for (const parent of products) {
+    const col = parent.colors?.find((c) => c.variantId === productId);
+    if (col) {
+      const colImages = col.images && col.images.length > 0 ? col.images : parent.images;
+      return {
+        ...parent,
+        id: productId,
+        n: `${parent.n} - ${col.name}`,
+        p: col.price ?? parent.p,
+        o: col.originalPrice ?? parent.o,
+        wholesalePrice: col.wholesalePrice ?? parent.wholesalePrice,
+        stockCount: col.stockCount !== undefined ? col.stockCount : parent.stockCount,
+        inStock: col.inStock !== undefined ? col.inStock : parent.inStock,
+        images: colImages,
+        image: (colImages && colImages[0]) || parent.image,
+        colors: [col],
+      };
+    }
+  }
+  return undefined;
+}
 
 export type ProductInstallation = {
   difficulty?: string;

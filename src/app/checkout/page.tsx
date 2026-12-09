@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Script from 'next/script';
 import { useApp } from '@/context/AppContext';
-import { formatINR } from '@/data/products';
+import { formatINR, resolveStorefrontProductById } from '@/data/products';
 import { CatalogState } from '@/components/CatalogState';
 import { ProductArt } from '@/components/ProductArt';
 import { Footer } from '@/components/Footer';
@@ -278,7 +278,7 @@ export default function CheckoutPage() {
 
   const cartEntries = Object.entries(cart)
     .map(([idStr, qty]) => ({
-      product: products.find((p) => p.id === Number(idStr))!,
+      product: resolveStorefrontProductById(products, Number(idStr))!,
       qty,
     }))
     .filter((x) => !!x.product);

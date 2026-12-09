@@ -36,6 +36,7 @@ export interface EcommerceProductRow {
   categoryId?: string | null;
   slug: string;
   name: string;
+  sku?: string | null;
   categoryKey: string;
   categoryLabel: string | null;
   series: string;
@@ -113,6 +114,7 @@ const PRODUCT_COLUMNS = [
   'categoryId',
   'slug',
   'name',
+  'sku',
   'categoryKey',
   'categoryLabel',
   'series',
@@ -717,18 +719,120 @@ export async function getStorefrontProducts(options?: {
     }
   }
 
-  const products = rows
-    .map((row) =>
-      mapProductRow(
+  const mappedEntries = rows
+    .map((row) => {
+      const product = mapProductRow(
         row,
         options?.isWholesale,
         options?.wholesaleTier,
         reviewAggregates.get(row.id),
         customCommittedByProduct.get(row.id) ?? 0,
         soldCountByProduct.get(row.id) ?? 0,
-      ),
-    )
-    .filter((product): product is Product => product !== null);
+      );
+      if (!product) return null;
+      const fitObj = row.fitment && typeof row.fitment === 'object' && !Array.isArray(row.fitment)
+        ? (row.fitment as Record<string, unknown>)
+        : {};
+      const parentage = fitObj.parentage === 'parent' || fitObj.parentage === 'child' ? fitObj.parentage : undefined;
+      const parentSku = typeof fitObj.parentSku === 'string' ? fitObj.parentSku.trim().toUpperCase() : '';
+      const sku = typeof row.sku === 'string' ? row.sku.trim().toUpperCase() : '';
+      return { product, parentage, parentSku, sku };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+  // Group colour variants by shared family key (parentSku), with or without a separate Parent shell row
+  const parentEntryBySku = new Map<string, (typeof mappedEntries)[number]>();
+  for (const e of mappedEntries) {
+    if (e.parentage === 'parent' && e.sku) {
+      parentEntryBySku.set(e.sku, e);
+    }
+  }
+
+  const childrenByFamilyKey = new Map<string, typeof mappedEntries>();
+  for (const entry of mappedEntries) {
+    if (entry.parentage === 'child' && entry.parentSku) {
+      const list = childrenByFamilyKey.get(entry.parentSku) ?? [];
+      list.push(entry);
+      childrenByFamilyKey.set(entry.parentSku, list);
+    }
+  }
+
+  const buildColorsFromSiblings = (siblings: typeof mappedEntries): ProductColor[] =>
+    siblings.map((childEntry) => {
+      const c = childEntry.product;
+      const colMeta = c.colors?.[0];
+      const colName = colMeta?.name || c.n.split(' - ').pop() || 'Variant';
+      const colHex = colMeta?.hex || '#1b1b1e';
+      const colImages = colMeta?.images && colMeta.images.length > 0 ? colMeta.images : c.images;
+      return {
+        name: colName,
+        hex: colHex,
+        filter: colMeta?.filter,
+        images: colImages,
+        variantId: c.id,
+        variantSku: childEntry.sku,
+        price: c.p,
+        originalPrice: c.o,
+        wholesalePrice: c.wholesalePrice,
+        stockCount: c.stockCount ?? null,
+        inStock: c.inStock ?? true,
+      };
+    });
+
+  const handledFamilyKeys = new Set<string>();
+  const products: Product[] = [];
+
+  for (const entry of mappedEntries) {
+    // 1. Legacy Parent shell row (if present in DB)
+    if (entry.parentage === 'parent' && entry.sku) {
+      const siblings = childrenByFamilyKey.get(entry.sku) ?? [];
+      if (siblings.length > 0) {
+        const mergedColors = buildColorsFromSiblings(siblings);
+        entry.product.colors = mergedColors;
+        entry.product.inStock = mergedColors.some((mc) => mc.inStock !== false);
+        if (mergedColors.every((mc) => typeof mc.stockCount === 'number')) {
+          entry.product.stockCount = mergedColors.reduce((sum, mc) => sum + (mc.stockCount ?? 0), 0);
+        }
+      }
+      handledFamilyKeys.add(entry.sku);
+      products.push(entry.product);
+      continue;
+    }
+
+    // 2. Family-key grouped siblings (no Parent shell row needed)
+    if (entry.parentage === 'child' && entry.parentSku) {
+      if (parentEntryBySku.has(entry.parentSku) || handledFamilyKeys.has(entry.parentSku)) {
+        continue; // Already represented by its Parent or lead sibling card
+      }
+      handledFamilyKeys.add(entry.parentSku);
+      const siblings = childrenByFamilyKey.get(entry.parentSku) ?? [entry];
+      const lead = siblings.find((s) => s.product.inStock !== false) ?? siblings[0];
+      const mergedColors = buildColorsFromSiblings(siblings);
+      const leadColName = lead.product.colors?.[0]?.name?.trim();
+      let cleanTitle = lead.product.n;
+      if (leadColName) {
+        const escaped = leadColName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        cleanTitle = cleanTitle
+          .replace(new RegExp(`(?:\\s+-\\s+${escaped}|\\s*\\(${escaped}\\)|\\s+${escaped})$`, 'i'), '')
+          .trim() || lead.product.n;
+      }
+
+      const cardProduct: Product = {
+        ...lead.product,
+        n: cleanTitle,
+        colors: mergedColors,
+        inStock: mergedColors.some((mc) => mc.inStock !== false),
+        ...(mergedColors.every((mc) => typeof mc.stockCount === 'number')
+          ? { stockCount: mergedColors.reduce((sum, mc) => sum + (mc.stockCount ?? 0), 0) }
+          : {}),
+      };
+      products.push(cardProduct);
+      continue;
+    }
+
+    // 3. Standalone 1-SKU product
+    products.push(entry.product);
+  }
 
   // Build live 2-level storefront category hierarchy (Master Groups -> Subcategories)
   const rawCats = (categoryRows || []) as Array<{
