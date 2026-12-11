@@ -26,6 +26,7 @@ import { Button } from '@/components/ui/button';
 import { ProductCard } from '@/components/ProductCard';
 import { Pagination } from '@/components/ui/Pagination';
 import { AddonSections } from '@/components/storefront/AddonSections';
+import { fitsVehicle } from '@/lib/storefront/fitment';
 
 const WHY_GALLERY_ITEMS = [
   {
@@ -419,30 +420,46 @@ export default function HomePage() {
   const [selectedBrand, setSelectedBrand] = useState('');
   const [selectedModel, setSelectedModel] = useState('');
   const [selectedYear, setSelectedYear] = useState('');
-  const [fitmentResult, setFitmentResult] = useState<{ count: number; text: string } | null>(null);
+  const [fitmentResult, setFitmentResult] = useState<{ count: number; text: string; href: string } | null>(null);
 
   const availableModels = selectedBrand ? getModelsForBrand(selectedBrand) : [];
-  const years = Array.from({ length: 9 }, (_, i) => String(2026 - i));
+  const years = Array.from({ length: 12 }, (_, i) => String(2026 - i));
 
   const handleCheckFitment = () => {
-    if (!selectedBrand || !selectedModel || !selectedYear) return;
-    const str = selectedBrand + selectedModel + selectedYear;
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-      hash = (hash * 31 + str.charCodeAt(i)) % 997;
-    }
-    const count = 12 + (hash % 12);
+    if (!selectedBrand) return;
+    const count = products.filter((p) =>
+      fitsVehicle(
+        p,
+        {
+          b: selectedBrand,
+          m: selectedModel || null,
+          y: selectedYear || null,
+          f: null,
+        },
+        { includeUniversal: true },
+      ),
+    ).length;
+
+    const params = new URLSearchParams();
+    params.set('brand', selectedBrand);
+    if (selectedModel) params.set('model', selectedModel);
+    if (selectedYear) params.set('year', selectedYear);
+    const shopHref = `/shop?${params.toString()}`;
+
+    const label = [selectedYear, selectedBrand, selectedModel].filter(Boolean).join(' ');
     setFitmentResult({
       count,
-      text: `${selectedYear} ${selectedBrand} ${selectedModel} — custom patterns + universal accessories verified.`,
+      text: `${label} — custom patterns + universal accessories matched.`,
+      href: shopHref,
     });
     setVehicle({
       b: selectedBrand,
       m: selectedModel,
       y: selectedYear,
-      f: 'Petrol',
+      f: '',
     });
-    showToast(`Fitment confirmed — ${count} matches found`);
+    showToast(`Found ${count} matching product(s) for ${label}`);
+    router.push(shopHref);
   };
 
   // Reviews carousel — exclusively displays custom reviews configured from the Storefront section
@@ -1116,7 +1133,6 @@ export default function HomePage() {
                   <div className="fit-select">
                     <select
                       id="fM"
-                      required
                       disabled={!selectedBrand}
                       value={selectedModel}
                       onChange={(e) => {
@@ -1137,8 +1153,7 @@ export default function HomePage() {
                   <div className="fit-select">
                     <select
                       id="fY"
-                      required
-                      disabled={!selectedModel}
+                      disabled={!selectedBrand}
                       value={selectedYear}
                       onChange={(e) => {
                         setSelectedYear(e.target.value);
@@ -1156,7 +1171,7 @@ export default function HomePage() {
                   type="submit"
                   className="fit-submit"
                   id="fGo"
-                  disabled={!(selectedBrand && selectedModel && selectedYear)}
+                  disabled={!selectedBrand}
                 >
                   Find my fit
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1173,7 +1188,7 @@ export default function HomePage() {
                   </b>
                   <p id="fS">{fitmentResult.text}</p>
                   <p className="fit-result-link">
-                    <NextLink href="/shop">Browse matching products →</NextLink>
+                    <NextLink href={fitmentResult.href}>Browse matching products →</NextLink>
                   </p>
                 </div>
               )}

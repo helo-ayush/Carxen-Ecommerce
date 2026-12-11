@@ -113,6 +113,7 @@ function ShopContent() {
   const seriesParam = searchParams.get('series') || 'all';
   const brandParam = searchParams.get('brand') || 'all';
   const modelParam = searchParams.get('model') || 'all';
+  const yearParam = searchParams.get('year') || '';
   const sortParam = searchParams.get('sort') || 'pop';
   const dealsParam = searchParams.get('deals') === '1';
 
@@ -130,6 +131,7 @@ function ShopContent() {
     retryCatalog,
     vehicleBrands,
     inventoryVehicles,
+    storefrontConfig,
   } = useApp();
 
   const activeCar = useMemo(() => {
@@ -141,9 +143,16 @@ function ShopContent() {
     return null;
   }, [car, inventoryVehicles]);
 
-  // Live collections derived from publishedAt / isNew / real order counts / ratings / tags
-  const newArrivalIds = useMemo(() => resolveNewArrivalIdSet(products), [products]);
-  const bestSellerRankMap = useMemo(() => resolveBestSellerRankMap(products), [products]);
+  // Live collections derived from ERP StorefrontConfig.collections + live orders/ratings/tags
+  const collectionsConfig = storefrontConfig?.collections;
+  const newArrivalIds = useMemo(
+    () => resolveNewArrivalIdSet(products, Date.now(), collectionsConfig?.newArrivals),
+    [products, collectionsConfig?.newArrivals],
+  );
+  const bestSellerRankMap = useMemo(
+    () => resolveBestSellerRankMap(products, collectionsConfig?.bestSellers),
+    [products, collectionsConfig?.bestSellers],
+  );
 
   // Live Vehicle Brand filter options derived strictly from database products + DB brand registry (zero hardcoded list)
   const catalogBrandOptions = useMemo(() => {
@@ -202,7 +211,7 @@ function ShopContent() {
   const [fitType, setFitType] = useState<'all' | 'c' | 'u'>('all');
   const [selectedVehicleBrand, setSelectedVehicleBrand] = useState<string>(brandParam);
   const [selectedVehicleModel, setSelectedVehicleModel] = useState<string>(modelParam);
-  const [selectedVehicleYear, setSelectedVehicleYear] = useState<string>('');
+  const [selectedVehicleYear, setSelectedVehicleYear] = useState<string>(yearParam);
   const [selectedVehicleFuel, setSelectedVehicleFuel] = useState<string>('');
   const [includeUniversalFit, setIncludeUniversalFit] = useState<boolean>(true);
   const [priceTier, setPriceTier] = useState<string>('all');
@@ -250,6 +259,10 @@ function ShopContent() {
   useEffect(() => {
     setSelectedVehicleModel(modelParam);
   }, [modelParam]);
+
+  useEffect(() => {
+    setSelectedVehicleYear(yearParam);
+  }, [yearParam]);
 
   useEffect(() => {
     setSortBy(sortParam);
@@ -1298,6 +1311,7 @@ function ShopContent() {
                 updateUrlFilters({
                   brand: b === 'all' ? null : b,
                   model: m === 'all' ? null : m,
+                  year: next.year || null,
                 });
               }}
             />
