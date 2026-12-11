@@ -44,7 +44,7 @@ export function MobileMenu() {
   } = useApp();
   const pathname = usePathname();
   const isLandingPage = pathname === '/';
-  const activeCar = car || { b: 'Hyundai', m: 'Creta', y: '2024', f: 'Petrol' };
+  const activeCar = user ? car : null;
 
   const isWholesaleMode = pathname.startsWith('/wholesale') || pathname.startsWith('/b2b');
 
@@ -329,7 +329,7 @@ export function MobileMenu() {
                 <i>03</i>Best Sellers
               </Link>
               <Link href="/garage" onClick={closeMobileMenu} style={{ transitionDelay: '.25s' }}>
-                <i>04</i>My Garage ({activeCar.m})
+                <i>04</i>{activeCar?.m ? `My Garage (${activeCar.m})` : 'My Garage'}
               </Link>
               <Link href="/wishlist" onClick={closeMobileMenu} style={{ transitionDelay: '.3s' }}>
                 <i>05</i>Wishlist

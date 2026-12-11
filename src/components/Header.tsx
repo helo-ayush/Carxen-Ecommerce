@@ -41,7 +41,7 @@ function HeaderContent() {
   const isLandingPage = pathname === '/';
   const isShopPage = pathname === '/shop' || pathname.startsWith('/shop/');
   const currentQuery = searchParams.get('q') || '';
-  const activeCar = car;
+  const activeCar = user ? car : null;
 
   const [isScrolled, setIsScrolled] = useState(false);
   const [isRibbonHidden, setIsRibbonHidden] = useState(false);

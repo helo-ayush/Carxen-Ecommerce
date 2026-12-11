@@ -118,6 +118,7 @@ function ShopContent() {
   const dealsParam = searchParams.get('deals') === '1';
 
   const {
+    user,
     car,
     addToCart,
     openCart,
@@ -135,13 +136,9 @@ function ShopContent() {
   } = useApp();
 
   const activeCar = useMemo(() => {
-    if (car) return car;
-    if (inventoryVehicles && inventoryVehicles.length > 0) {
-      const first = inventoryVehicles[0];
-      return { b: first.brand, m: first.models[0] || first.brand, y: '', f: '' };
-    }
-    return null;
-  }, [car, inventoryVehicles]);
+    if (!user || !car) return null;
+    return car;
+  }, [user, car]);
 
   // Live collections derived from ERP StorefrontConfig.collections + live orders/ratings/tags
   const collectionsConfig = storefrontConfig?.collections;

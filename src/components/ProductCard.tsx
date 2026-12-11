@@ -44,25 +44,27 @@ export function ProductCard({
   const [isAdding, setIsAdding] = useState(false);
   const [selectedColorIdx, setSelectedColorIdx] = useState(0);
 
-  const handlePrefetch = () => {
-    if (prefetchedRef.current) return;
-    prefetchedRef.current = true;
-    router.prefetch(`/product/${product.id}`);
-  };
-
-  const discountPercent =
-    product.o && product.o > product.p
-      ? Math.round(((product.o - product.p) / product.o) * 100)
-      : 0;
-
   // Use the EXACT SAME color options that are displayed on the individual product page
-  const colorOptions: { name: string; hex: string; filter: string; images?: string[] }[] = useMemo(() => {
+  const colorOptions: {
+    name: string;
+    hex: string;
+    filter: string;
+    images?: string[];
+    variantId?: number;
+    price?: number;
+    originalPrice?: number;
+    inStock?: boolean;
+  }[] = useMemo(() => {
     if (product.colors && product.colors.length > 0) {
       return product.colors.map((c) => ({
         name: c.name,
         hex: c.hex,
         filter: c.filter || 'none',
         images: Array.isArray(c.images) && c.images.length > 0 ? c.images : undefined,
+        variantId: c.variantId,
+        price: c.price,
+        originalPrice: c.originalPrice,
+        inStock: c.inStock,
       }));
     }
     const tints =
@@ -77,19 +79,38 @@ export function ProductCard({
     }));
   }, [product]);
 
-  const activeTintFilter = colorOptions[selectedColorIdx]?.filter;
+  const activeColor = colorOptions[selectedColorIdx];
+  const activeProductId = activeColor?.variantId ?? product.id;
+  const activePrice =
+    typeof activeColor?.price === 'number' && activeColor.price > 0 ? activeColor.price : product.p;
+  const activeOriginalPrice =
+    typeof activeColor?.originalPrice === 'number' ? activeColor.originalPrice : product.o;
+  const activeTintFilter = activeColor?.filter;
 
-  const handleCardClick = () => {
-    router.push(`/product/${product.id}`);
+  const handlePrefetch = () => {
+    if (prefetchedRef.current) return;
+    prefetchedRef.current = true;
+    router.prefetch(`/product/${activeProductId}`);
   };
 
-  const isOutOfStock = product.isCustomProduct === true && product.inStock === false;
+  const discountPercent =
+    activeOriginalPrice && activeOriginalPrice > activePrice
+      ? Math.round(((activeOriginalPrice - activePrice) / activeOriginalPrice) * 100)
+      : 0;
+
+  const handleCardClick = () => {
+    router.push(`/product/${activeProductId}`);
+  };
+
+  const isOutOfStock =
+    product.isCustomProduct === true &&
+    (activeColor?.inStock !== undefined ? activeColor.inStock === false : product.inStock === false);
 
   const handleAddClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (isOutOfStock) return;
     setIsAdding(true);
-    onAddToCart(product.id, 1);
+    onAddToCart(activeProductId, 1);
     if (onOpenCart) {
       onOpenCart();
     }
@@ -125,12 +146,17 @@ export function ProductCard({
     }
   })();
 
-  // First meaningful line from the factory spec sheet — design and colour when
-  // the item has them, so the chip is a real attribute instead of set dressing.
+  // First meaningful line from the factory spec sheet — reacts live to the
+  // currently selected colour swatch when colour options are present.
   const specChip = (() => {
     const specs = Array.isArray(product.sp) ? product.sp : [];
     const find = (pattern: RegExp) => specs.find(([key]) => pattern.test(key.trim()));
     const design = find(/^design( pattern)?$/i);
+    const hasRealColors = Array.isArray(product.colors) && product.colors.length > 0;
+    const selectedColourName = hasRealColors ? activeColor?.name?.trim() : undefined;
+    if (selectedColourName) {
+      return design ? `${design[1]} · ${selectedColourName}` : selectedColourName;
+    }
     const colour = find(/^(upper|colour|color|fabric|material|mat type)$/i);
     if (design && colour) return `${design[1]} · ${colour[1]}`;
     const fallback =
@@ -259,9 +285,9 @@ export function ProductCard({
           {/* Price & Swatches in a balanced, spacious row */}
           <div className="ref-bottom-row">
             <div className="ref-price-row">
-              <span className="ref-price-now">{formatINR(product.p)}</span>
-              {product.o && product.o > product.p && (
-                <span className="ref-price-old">{formatINR(product.o)}</span>
+              <span className="ref-price-now">{formatINR(activePrice)}</span>
+              {activeOriginalPrice && activeOriginalPrice > activePrice && (
+                <span className="ref-price-old">{formatINR(activeOriginalPrice)}</span>
               )}
               {discountPercent > 0 && (
                 <span className="ref-price-discount">-{discountPercent}%</span>

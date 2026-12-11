@@ -33,30 +33,31 @@ export function WholesaleProductCard({
   const [selectedColorIdx, setSelectedColorIdx] = useState(0);
   const [isAdding, setIsAdding] = useState(false);
 
-  const { minQty: moq, enforcePack, packSize } = getWholesaleQtyRules(product);
-  const isCustom = Boolean(product.isCustomProduct);
-  const maxCustomQty = isCustom ? Math.max(0, Math.floor(product.stockCount ?? 0)) : null;
-  const isOutOfStock = isCustom && (product.inStock === false || (maxCustomQty ?? 0) <= 0);
-  const insufficientForMoq = isCustom && !isOutOfStock && maxCustomQty !== null && maxCustomQty < moq;
-  const cannotOrder = isOutOfStock || insufficientForMoq;
-  const rawQty = quantity !== undefined ? quantity : (inBasketQty > 0 ? inBasketQty : moq);
-  const currentQty = snapWholesaleQty(product, rawQty, maxCustomQty);
-
-  const tiers = useMemo(() => getWholesaleTiers(product), [product]);
-  const t1 = tiers[0]?.unitPrice || Math.round(product.p * 0.85);
-  const t2 = tiers[1]?.unitPrice || Math.round(product.p * 0.75);
-  const t2Min = tiers[1]?.minQty || 15;
-  const retailPrice = product.o || product.p;
-  const marginPercent = Math.round(((retailPrice - t1) / retailPrice) * 100);
-
   // Use identical color options as storefront
-  const colorOptions: { name: string; hex: string; filter: string; images?: string[] }[] = useMemo(() => {
+  const colorOptions: {
+    name: string;
+    hex: string;
+    filter: string;
+    images?: string[];
+    variantId?: number;
+    price?: number;
+    originalPrice?: number;
+    wholesalePrice?: number;
+    stockCount?: number | null;
+    inStock?: boolean;
+  }[] = useMemo(() => {
     if (product.colors && product.colors.length > 0) {
       return product.colors.map((c) => ({
         name: c.name,
         hex: c.hex,
         filter: c.filter || 'none',
         images: Array.isArray(c.images) && c.images.length > 0 ? c.images : undefined,
+        variantId: c.variantId,
+        price: c.price,
+        originalPrice: c.originalPrice,
+        wholesalePrice: c.wholesalePrice,
+        stockCount: c.stockCount,
+        inStock: c.inStock,
       }));
     }
     const tints =
@@ -71,17 +72,51 @@ export function WholesaleProductCard({
     }));
   }, [product]);
 
-  const activeTintFilter = colorOptions[selectedColorIdx]?.filter;
+  const activeColor = colorOptions[selectedColorIdx];
+  const activeTintFilter = activeColor?.filter;
+
+  const activeProduct: Product = useMemo(
+    () => ({
+      ...product,
+      id: activeColor?.variantId ?? product.id,
+      p: typeof activeColor?.price === 'number' && activeColor.price > 0 ? activeColor.price : product.p,
+      o: typeof activeColor?.originalPrice === 'number' ? activeColor.originalPrice : product.o,
+      wholesalePrice:
+        typeof activeColor?.wholesalePrice === 'number' && activeColor.wholesalePrice > 0
+          ? activeColor.wholesalePrice
+          : product.wholesalePrice,
+      stockCount: activeColor?.stockCount !== undefined ? activeColor.stockCount : product.stockCount,
+      inStock: activeColor?.inStock !== undefined ? activeColor.inStock : product.inStock,
+      image: activeColor?.images?.[0] || product.image,
+    }),
+    [product, activeColor],
+  );
+
+  const { minQty: moq, enforcePack, packSize } = getWholesaleQtyRules(activeProduct);
+  const isCustom = Boolean(activeProduct.isCustomProduct);
+  const maxCustomQty = isCustom ? Math.max(0, Math.floor(activeProduct.stockCount ?? 0)) : null;
+  const isOutOfStock = isCustom && (activeProduct.inStock === false || (maxCustomQty ?? 0) <= 0);
+  const insufficientForMoq = isCustom && !isOutOfStock && maxCustomQty !== null && maxCustomQty < moq;
+  const cannotOrder = isOutOfStock || insufficientForMoq;
+  const rawQty = quantity !== undefined ? quantity : (inBasketQty > 0 ? inBasketQty : moq);
+  const currentQty = snapWholesaleQty(activeProduct, rawQty, maxCustomQty);
+
+  const tiers = useMemo(() => getWholesaleTiers(activeProduct), [activeProduct]);
+  const t1 = tiers[0]?.unitPrice || Math.round(activeProduct.p * 0.85);
+  const t2 = tiers[1]?.unitPrice || Math.round(activeProduct.p * 0.75);
+  const t2Min = tiers[1]?.minQty || 15;
+  const retailPrice = activeProduct.o || activeProduct.p;
+  const marginPercent = Math.round(((retailPrice - t1) / retailPrice) * 100);
 
   const handleCardClick = () => {
-    router.push(`/wholesale/product/${product.id}`);
+    router.push(`/wholesale/product/${activeProduct.id}`);
   };
 
   const handleQtyChange = (val: number) => {
     if (cannotOrder) return;
     const bounded = maxCustomQty !== null ? Math.min(maxCustomQty, Math.max(moq, val)) : Math.max(moq, val);
     if (onQuantityChange) {
-      onQuantityChange(product.id, bounded);
+      onQuantityChange(activeProduct.id, bounded);
     }
   };
 
@@ -90,7 +125,7 @@ export function WholesaleProductCard({
     if (isOutOfStock || insufficientForMoq) return;
     setIsAdding(true);
     if (onAddToBasket) {
-      onAddToBasket(product, currentQty);
+      onAddToBasket(activeProduct, currentQty);
     }
     setTimeout(() => setIsAdding(false), 700);
   };
@@ -211,7 +246,9 @@ export function WholesaleProductCard({
           {/* Color Finish Swatches */}
           {colorOptions.length > 1 && (
             <div className="ws-card-swatches-wrap" onClick={(e) => e.stopPropagation()}>
-              <span className="ws-card-swatch-label">Finish:</span>
+              <span className="ws-card-swatch-label">
+                {activeColor?.name ? `Finish: ${activeColor.name}` : 'Finish:'}
+              </span>
               <div className="ws-card-swatches">
                 {colorOptions.map((color, idx) => (
                   <button
