@@ -12,8 +12,29 @@ export const dynamic = 'force-dynamic';
  * Exchanges auth code for session via Supabase SSR, enforces verified email,
  * auto-provisions or links the customer in ecommerce_customers, and redirects safely.
  */
+function resolvePublicOrigin(request: Request, fallbackOrigin: string): string {
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+
+  if (forwardedHost && !/^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(forwardedHost)) {
+    const proto = forwardedProto || 'https';
+    return `${proto}://${forwardedHost}`;
+  }
+
+  if (
+    process.env.NODE_ENV === 'production' &&
+    /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(fallbackOrigin) &&
+    process.env.NEXT_PUBLIC_SITE_URL
+  ) {
+    return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/+$/, '');
+  }
+
+  return fallbackOrigin;
+}
+
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams, origin: rawOrigin } = new URL(request.url);
+  const origin = resolvePublicOrigin(request, rawOrigin);
   const code = searchParams.get('code');
   const error = searchParams.get('error');
   const errorDescription = searchParams.get('error_description');
