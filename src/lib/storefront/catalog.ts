@@ -715,6 +715,11 @@ export async function getStorefrontProducts(options?: {
         : Promise.resolve({ data: [] as any[] }),
     ]);
 
+    if (!('error' in itemMasterRes && itemMasterRes.error)) {
+      for (const itemId of factoryItemIds) {
+        factoryStockByItemId.set(itemId, { onHand: 0, isInactive: true });
+      }
+    }
     for (const im of (itemMasterRes.data || []) as Array<{ id?: string; status?: string }>) {
       if (!im.id) continue;
       factoryStockByItemId.set(String(im.id), {
