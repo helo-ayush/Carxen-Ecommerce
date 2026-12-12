@@ -13,6 +13,7 @@ export interface CartItemInput {
 export interface AuthoritativeTotalsParams {
   items: CartItemInput[];
   shippingSpeed: 'std' | 'exp';
+  paymentMethod?: 'cod' | 'razorpay';
   couponCode?: string | null;
   buyerContext?: WholesaleBuyerContext;
 }
@@ -23,6 +24,7 @@ export interface AuthoritativeTotalsResult {
   shippingCost: number;
   baseShippingCost?: number;
   bulkySurcharge?: number;
+  codFee?: number;
   finalTotal: number;
   amountInPaise: number;
   appliedCoupon: string | null;
@@ -35,6 +37,7 @@ export interface AuthoritativeTotalsResult {
     lineSubtotal: number;
     category?: string;
     image?: string;
+    chargeableWeightKg?: number;
   }>;
 }
 
@@ -85,6 +88,24 @@ export async function calculateAuthoritativeCartTotals(
 
     subtotal += priceCalc.totalPrice;
 
+    const unitWt =
+      typeof product.innerBoxWeight === 'number' && product.innerBoxWeight > 0
+        ? product.innerBoxWeightUom === 'g'
+          ? product.innerBoxWeight / 1000
+          : product.innerBoxWeight
+        : 0.5;
+    const dimMatches = (product.innerBoxDimensions || product.packageDimensions || '').match(/[\d.]+/g);
+    let volWt = 0;
+    if (dimMatches && dimMatches.length >= 3) {
+      const l = parseFloat(dimMatches[0]);
+      const w = parseFloat(dimMatches[1]);
+      const h = parseFloat(dimMatches[2]);
+      if (Number.isFinite(l) && Number.isFinite(w) && Number.isFinite(h)) {
+        volWt = (l * w * h) / 5000;
+      }
+    }
+    const chargeableWeightKg = Math.max(unitWt, volWt) * Math.max(1, qty);
+
     lineItems.push({
       productId: product.id,
       name: product.n,
@@ -93,6 +114,7 @@ export async function calculateAuthoritativeCartTotals(
       lineSubtotal: priceCalc.totalPrice,
       category: product.c,
       image: product.image || (product.images && product.images[0]),
+      chargeableWeightKg,
     });
   }
 
@@ -170,12 +192,41 @@ export async function calculateAuthoritativeCartTotals(
     couponName = couponValidation.coupon?.name || code;
   }
 
-  // Authoritative Shipping & Bulky Surcharge Calculation
+  // Authoritative Shipping, 3PL Weight-Slab, Bulky Surcharge & COD Fee Calculation
   const b2c = storeShippingConfig?.b2c;
-  const standardFee = typeof b2c?.standardFee === 'number' ? b2c.standardFee : 99;
+  const thirdPartyCfg = storeShippingConfig?.thirdPartyLogistics;
+  const isThirdPartyMode = Boolean(thirdPartyCfg && thirdPartyCfg.mode !== 'in_house');
+  const useLive3plRates = Boolean(isThirdPartyMode && thirdPartyCfg?.rateMode === 'live_carrier_rates');
+
+  const staticStandardFee = typeof b2c?.standardFee === 'number' ? b2c.standardFee : 99;
   const freeThreshold = typeof b2c?.freeDeliveryThreshold === 'number' ? b2c.freeDeliveryThreshold : 1499;
   const expressEnabled = b2c?.expressAirEnabled !== false;
-  const expressFee = typeof b2c?.expressAirFee === 'number' ? b2c.expressAirFee : 199;
+  const staticExpressFee = typeof b2c?.expressAirFee === 'number' ? b2c.expressAirFee : 199;
+  const codHandlingFee = typeof b2c?.codHandlingFee === 'number' ? Math.max(0, b2c.codHandlingFee) : 0;
+
+  const totalChargeableWeightKg = lineItems.reduce((sum, item) => sum + (item.chargeableWeightKg ?? 0.5 * item.quantity), 0);
+  const weightSlabs500g = Math.max(1, Math.ceil((totalChargeableWeightKg * 1000) / 500));
+  const ratePer500g = typeof thirdPartyCfg?.ratePer500g === 'number' ? thirdPartyCfg.ratePer500g : 65;
+  const expressMult =
+    typeof thirdPartyCfg?.expressMultiplier === 'number' && thirdPartyCfg.expressMultiplier >= 1
+      ? thirdPartyCfg.expressMultiplier
+      : 1.75;
+
+  const standardFee = useLive3plRates
+    ? ratePer500g > 0
+      ? Math.round(weightSlabs500g * ratePer500g)
+      : typeof thirdPartyCfg?.fallbackStandardFee === 'number'
+        ? thirdPartyCfg.fallbackStandardFee
+        : staticStandardFee
+    : staticStandardFee;
+
+  const expressFee = useLive3plRates
+    ? standardFee > 0
+      ? Math.round(standardFee * expressMult)
+      : typeof thirdPartyCfg?.fallbackExpressFee === 'number'
+        ? thirdPartyCfg.fallbackExpressFee
+        : staticExpressFee
+    : staticExpressFee;
 
   const bulky = storeShippingConfig?.bulky;
   const bulkyEnabled = bulky?.enabled !== false;
@@ -207,7 +258,8 @@ export async function calculateAuthoritativeCartTotals(
       ? 0
       : standardFee;
 
-  const shippingCost = baseShippingCost + bulkySurcharge;
+  const codFee = params.paymentMethod === 'cod' ? codHandlingFee : 0;
+  const shippingCost = baseShippingCost + bulkySurcharge + codFee;
   const finalTotal = Math.max(0, discountedProductSubtotal + shippingCost);
   const amountInPaise = Math.round(finalTotal * 100);
 
@@ -217,6 +269,7 @@ export async function calculateAuthoritativeCartTotals(
     shippingCost,
     baseShippingCost,
     bulkySurcharge,
+    codFee,
     finalTotal,
     amountInPaise,
     appliedCoupon,

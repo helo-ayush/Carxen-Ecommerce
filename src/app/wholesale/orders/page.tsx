@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -47,22 +47,30 @@ const STAGES = [
   { id: 'DELIVERED', label: '5. Dispatched & ITC', shortLabel: '5. Delivered', order: 5 },
 ];
 
-function getStageLevel(status: WholesaleOrderMock['status']) {
-  switch (status) {
+function getStageLevel(status: WholesaleOrderMock['status'] | string) {
+  switch (String(status || '').toUpperCase()) {
+    case 'PENDING':
     case 'CONFIRMED_BY_BUYER':
       return 1;
     case 'UNDER_CARXEN_REVIEW':
     case 'UNDER_VEDA_REVIEW':
       return 2;
+    case 'CONFIRMED':
     case 'ACCEPTED':
       return 3;
+    case 'PACKED':
+    case 'PROCESSING':
     case 'IN_PRODUCTION':
       return 4;
     case 'READY_TO_DISPATCH':
     case 'DISPATCHED':
+    case 'SHIPPED':
+    case 'OUT_FOR_DELIVERY':
       return 4.5;
     case 'DELIVERED':
       return 5;
+    case 'CANCELLED':
+      return 0;
     default:
       return 1;
   }
@@ -281,7 +289,7 @@ export default function WholesaleOrdersPage() {
           <span className="ws-tab-label-full">Active in Pipeline</span>
           <span className="ws-tab-label-short">Active</span>
           <span className="ws-tab-count">
-            {allOrders.filter((o) => o.status !== 'DELIVERED').length}
+            {allOrders.filter((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED').length}
           </span>
         </button>
         <button

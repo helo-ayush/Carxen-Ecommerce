@@ -565,6 +565,9 @@ function ShopContent() {
     fitType,
     selectedVehicleBrand,
     selectedVehicleModel,
+    selectedVehicleYear,
+    selectedVehicleFuel,
+    includeUniversalFit,
     activePriceBand,
     seriesFilter,
     searchQuery,
@@ -578,7 +581,7 @@ function ShopContent() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [collection, groupSlug, category, fitType, selectedVehicleBrand, selectedVehicleModel, priceTier, seriesFilter, searchQuery, sortBy, dealsOnly]);
+  }, [collection, groupSlug, category, fitType, selectedVehicleBrand, selectedVehicleModel, selectedVehicleYear, selectedVehicleFuel, includeUniversalFit, priceTier, seriesFilter, searchQuery, sortBy, dealsOnly]);
 
   const totalPages = Math.ceil(filteredProducts.length / PAGE_SIZE) || 1;
   const paginatedProducts = useMemo(() => {

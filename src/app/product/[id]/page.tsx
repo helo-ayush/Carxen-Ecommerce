@@ -420,14 +420,20 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
     customerName: string;
   }
 
-  // Verification: has this customer ordered the product? The review API
-  // re-checks this server-side, so the UI state is only a hint.
+  // Verification: has this customer ordered the product (including any sibling colour variant)?
   const hasOrderedThisProduct = useMemo(() => {
-    const prodIdNum = Number(product.id);
+    const familyIds = new Set<number>([Number(product.id)]);
+    if (Array.isArray(product.colors)) {
+      for (const c of product.colors) {
+        if (typeof c.variantId === 'number' && Number.isFinite(c.variantId)) {
+          familyIds.add(c.variantId);
+        }
+      }
+    }
     return Boolean(
-      orders?.some((order) => order.items?.some((item) => Number(item.productId) === prodIdNum)),
+      orders?.some((order) => order.items?.some((item) => familyIds.has(Number(item.productId)))),
     );
-  }, [orders, product.id]);
+  }, [orders, product.id, product.colors]);
 
   // Review submission & modal state
   const [isWritingReview, setIsWritingReview] = useState(false);
@@ -442,12 +448,10 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
   const [reviews, setReviews] = useState<CustomerReview[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(true);
 
-  // Detect whether current user already submitted a review for this product
+  // Detect whether current user already submitted a review for this product (authoritative isAuthor flag only)
   const myExistingReview = useMemo(() => {
-    return reviews.find(
-      (r) => r.isAuthor || (user?.name && r.customerName && r.customerName.toLowerCase().startsWith(user.name.trim().toLowerCase().split(' ')[0]))
-    );
-  }, [reviews, user?.name]);
+    return reviews.find((r) => Boolean(r.isAuthor));
+  }, [reviews]);
 
   useEffect(() => {
     let cancelled = false;
@@ -506,6 +510,18 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
 
   const activeColorVariant = product.colors?.[selectedColorIdx];
   const effectiveVariantId = activeColorVariant?.variantId ?? product.id;
+  const effectivePrice =
+    typeof activeColorVariant?.price === 'number' && activeColorVariant.price > 0
+      ? activeColorVariant.price
+      : product.p;
+  const effectiveOriginalPrice =
+    typeof activeColorVariant?.originalPrice === 'number' && activeColorVariant.originalPrice > 0
+      ? activeColorVariant.originalPrice
+      : product.o;
+  const effectiveDiscountPercent =
+    effectiveOriginalPrice && effectiveOriginalPrice > effectivePrice
+      ? Math.round((1 - effectivePrice / effectiveOriginalPrice) * 100)
+      : 0;
   const isOutOfStock =
     activeColorVariant?.inStock !== undefined
       ? !activeColorVariant.inStock
@@ -518,6 +534,13 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
       : product.isCustomProduct && typeof product.stockCount === 'number'
         ? Math.max(0, product.stockCount)
         : null;
+
+  // Clamp quantity when switching colour swatches to a lower-stock variant
+  useEffect(() => {
+    if (maxCustomQty !== null && maxCustomQty > 0 && quantity > maxCustomQty) {
+      setQuantity(maxCustomQty);
+    }
+  }, [maxCustomQty, quantity]);
 
   const handleBuyNow = () => {
     if (isOutOfStock) {
@@ -634,7 +657,7 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
   };
 
   const handleCheckPincode = () => {
-    if (/^\d{6}$/.test(pincode.trim())) {
+    if (/^[1-9]\d{5}$/.test(pincode.trim())) {
       const d = new Date(Date.now() + 3 * 864e5);
       setDeliveryMsg(
         'Delivery by ' +
@@ -874,8 +897,8 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
                       transform: isHoverZooming ? 'scale(1.55)' : 'scale(1)',
                       transition: isHoverZooming ? 'transform 0.08s ease-out' : 'transform 0.3s ease',
                       filter:
-                        (!activeColor.images || activeColor.images.length === 0) &&
-                        activeColor.filter &&
+                        (!activeColor?.images || activeColor.images.length === 0) &&
+                        activeColor?.filter &&
                         activeColor.filter !== 'none'
                           ? activeColor.filter
                           : undefined,
@@ -1000,11 +1023,11 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
               {/* Price & Fitment Row */}
               <div className="ps-price-fitment-bar">
                 <div className="ps-price-display">
-                  <span className="ps-current-price">{formatINR(product.p)}</span>
-                  {product.o && product.o > product.p && (
+                  <span className="ps-current-price">{formatINR(effectivePrice)}</span>
+                  {effectiveOriginalPrice && effectiveOriginalPrice > effectivePrice && (
                     <>
-                      <span className="ps-original-price">{formatINR(product.o)}</span>
-                      <span className="ps-discount-pill">−{discountPercent}%</span>
+                      <span className="ps-original-price">{formatINR(effectiveOriginalPrice)}</span>
+                      <span className="ps-discount-pill">−{effectiveDiscountPercent}%</span>
                     </>
                   )}
                 </div>
@@ -1042,6 +1065,7 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
               )}
 
               {/* Colour Swatches */}
+              {colorOptions.length > 0 && activeColor && (
               <div className="ps-swatches-section">
                 <p className="ps-swatch-label">
                   Finish: <span>{activeColor.name}</span>
@@ -1076,6 +1100,7 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
                   })}
                 </div>
               </div>
+              )}
 
               {/* Action Buttons: 2-Tier Architecture */}
               <div className="ps-cta-container" ref={mainCtaRef}>
@@ -1207,15 +1232,17 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
                     <span>Installation</span>
                   </div>
                   <span className="ps-micro-spec-val">
-                    {installationDetails.difficulty} · {installationDetails.time}
+                    {[installationDetails.difficulty, installationDetails.time].filter(Boolean).join(' · ') || 'Standard Fitment'}
                   </span>
                 </div>
                 <div className="ps-micro-spec-item">
                   <div className="ps-micro-spec-icon-label">
                     <Sparkles size={13} style={{ color: '#d97706' }} />
-                    <span>Durability</span>
+                    <span>Material</span>
                   </div>
-                  <span className="ps-micro-spec-val">OEM Grade Nappa</span>
+                  <span className="ps-micro-spec-val">
+                    {(Array.isArray(product.sp) ? product.sp : []).find(([k]) => /material/i.test(String(k)))?.[1] || 'OEM Grade Build'}
+                  </span>
                 </div>
               </div>
 
@@ -2037,7 +2064,7 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
                   variant="outline"
                   onClick={() => {
                     setShowNotOrderedModal(false);
-                    router.push('/customer');
+                    router.push('/account');
                   }}
                   className="rounded-full"
                 >
@@ -2048,7 +2075,7 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
                   onClick={() => {
                     if (isOutOfStock) return;
                     setShowNotOrderedModal(false);
-                    addToCart(product.id, 1);
+                    addToCart(effectiveVariantId, 1);
                     openCart();
                   }}
                   className="bg-[#e2231a] hover:bg-[#b91a12] text-white rounded-full"
@@ -2109,7 +2136,7 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
             disabled={isOutOfStock}
             onClick={() => {
               if (isOutOfStock) return;
-              addToCart(product.id, quantity);
+              addToCart(effectiveVariantId, quantity);
               openCart();
             }}
             className="ps-btn-add-cart"
@@ -2144,8 +2171,8 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
         categoryLabel={product.c ? `${product.c.toUpperCase()} COLLECTION` : 'CARXEN SIGNATURE'}
         colorName={activeColor?.name}
         colorFilter={
-          (!activeColor.images || activeColor.images.length === 0) &&
-          activeColor.filter &&
+          (!activeColor?.images || activeColor.images.length === 0) &&
+          activeColor?.filter &&
           activeColor.filter !== 'none'
             ? activeColor.filter
             : undefined

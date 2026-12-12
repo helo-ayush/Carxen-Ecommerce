@@ -254,8 +254,11 @@ export async function POST(request: Request) {
       await supabase.from('ecommerce_order_events').insert({
         id: `evt_${crypto.randomUUID().replace(/-/g, '')}`,
         orderId: order.id,
-        eventType: 'ORDER_CANCELLED',
-        description: `Order cancelled by customer within 6-hour relief period. Reason: ${reason?.trim() || 'Customer requested cancellation'}`,
+        storeId: order.storeId,
+        factoryId: order.factoryId,
+        type: 'CANCELLED',
+        source: 'STOREFRONT',
+        note: `Order cancelled by customer within 6-hour relief period. Reason: ${reason?.trim() || 'Customer requested cancellation'}`,
         metadata: {
           cancelledBy: authUser?.email || customer?.email || 'Guest verified with order token',
           cancelledAt: now,

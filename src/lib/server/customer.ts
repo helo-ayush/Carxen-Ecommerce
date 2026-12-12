@@ -143,11 +143,24 @@ export async function getAuthenticatedCustomer(request: Request): Promise<{
         if (!adminUserErr && adminUserData?.user) {
           authUser = adminUserData.user;
         }
-      } else if (!process.env.DATABASE_URL && !process.env.DIRECT_URL) {
-        // 2. Real Supabase Auth JWT fallback (only when running against Supabase Auth API, never PG adapter)
-        const { data, error } = await supabase.auth.getUser(token);
-        if (!error && data?.user) {
-          authUser = data.user;
+      } else {
+        // 2. Real Supabase Auth JWT verification (works for Google OAuth & Supabase email login even when DATABASE_URL is set)
+        const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+        const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+        if (supabaseUrl && supabaseAnonKey) {
+          const { createClient } = await import('@supabase/supabase-js');
+          const authVerifier = createClient(supabaseUrl, supabaseAnonKey, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          });
+          const { data, error } = await authVerifier.auth.getUser(token);
+          if (!error && data?.user) {
+            authUser = data.user;
+          }
+        } else if (!process.env.DATABASE_URL && !process.env.DIRECT_URL) {
+          const { data, error } = await supabase.auth.getUser(token);
+          if (!error && data?.user) {
+            authUser = data.user;
+          }
         }
       }
     } catch (err) {
@@ -284,24 +297,34 @@ export async function loadCustomerOrders(
 
   const orderIds = orders.map((o: any) => o.id);
 
-  // Fetch items
-  const { data: items } = await supabase
-    .from('ecommerce_order_items')
-    .select('*')
-    .in('orderId', orderIds);
+  // Fetch items, shipments, payments, and fulfilment events in parallel
+  const [{ data: items }, { data: shipments }, { data: payments }, { data: orderEvents }] = await Promise.all([
+    supabase
+      .from('ecommerce_order_items')
+      .select('*')
+      .in('orderId', orderIds),
+    supabase
+      .from('ecommerce_shipments')
+      .select('*')
+      .in('orderId', orderIds),
+    supabase
+      .from('ecommerce_payments')
+      .select('orderId, method, status, provider')
+      .in('orderId', orderIds)
+      .order('createdAt', { ascending: false }),
+    supabase
+      .from('ecommerce_order_events')
+      .select('id, orderId, type, source, createdAt')
+      .in('orderId', orderIds)
+      .order('createdAt', { ascending: false }),
+  ]);
 
-  // Fetch shipments
-  const { data: shipments } = await supabase
-    .from('ecommerce_shipments')
-    .select('*')
-    .in('orderId', orderIds);
-
-  // Fetch the fulfilment event history written by VEDA
-  const { data: orderEvents } = await supabase
-    .from('ecommerce_order_events')
-    .select('id, orderId, type, source, createdAt')
-    .in('orderId', orderIds)
-    .order('createdAt', { ascending: false });
+  const paymentByOrder = new Map<string, any>();
+  (payments || []).forEach((pay: any) => {
+    if (!paymentByOrder.has(pay.orderId)) {
+      paymentByOrder.set(pay.orderId, pay);
+    }
+  });
 
   const itemsByOrder = new Map<string, any[]>();
   (items || []).forEach((item: any) => {
@@ -351,6 +374,11 @@ export async function loadCustomerOrders(
 
     const custSnap = (o.customerSnapshot || {}) as Record<string, any>;
     const shipSnap = (o.shippingAddressSnapshot || {}) as Record<string, any>;
+    const payRow = paymentByOrder.get(o.id);
+    const resolvedPaymentMethod =
+      custSnap.paymentMethod ||
+      payRow?.method ||
+      (String(o.paymentStatus || '').toUpperCase() === 'COD' ? 'Cash on delivery' : 'Online Payment');
 
     return {
       id: o.id,
@@ -359,7 +387,7 @@ export async function loadCustomerOrders(
       status: progressStatus,
       statusMessage: getOrderStatusMessage(progressStatus),
       paymentStatus: (o.paymentStatus?.toUpperCase() as any) || 'PAID',
-      paymentMethod: custSnap.paymentMethod || 'UPI Payment',
+      paymentMethod: resolvedPaymentMethod,
       trackingNumber,
       carrier,
       trackingUrl,
@@ -370,9 +398,9 @@ export async function loadCustomerOrders(
         phone: shipSnap.phone || custSnap.phone || '',
         addressLine1: shipSnap.addressLine1 || shipSnap.line1 || '',
         addressLine2: shipSnap.addressLine2 || shipSnap.line2 || undefined,
-        city: shipSnap.city || 'Delhi',
-        state: shipSnap.state || 'Delhi',
-        postalCode: shipSnap.postalCode || '110006',
+        city: shipSnap.city || '',
+        state: shipSnap.state || '',
+        postalCode: shipSnap.postalCode || '',
         country: shipSnap.country || 'India',
       },
       items: orderItems.map((it: any) => ({
@@ -388,6 +416,9 @@ export async function loadCustomerOrders(
       subtotal: o.subtotal,
       discountAmount: o.discountAmount || 0,
       shippingAmount: o.shippingAmount || 0,
+      ...(typeof o.taxAmount === 'number' ? { taxAmount: o.taxAmount } : {}),
+      ...(custSnap.poNumber ? { poNumber: custSnap.poNumber } : {}),
+      ...(o.notes && !String(o.notes).startsWith('ecommerce_order_access:') ? { notes: o.notes } : {}),
       totalAmount: o.totalAmount,
       currency: o.currency || 'INR',
     };

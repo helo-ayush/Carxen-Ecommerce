@@ -54,49 +54,94 @@ export async function POST(request: Request) {
       return errorResponse('Online payments must be verified through Razorpay checkout.', 400);
     }
     const placement = await placeStorefrontOrder(payload);
-    const response = NextResponse.json(
-      { order: placement.order },
-      {
-        status: 201,
-        headers: { 'Cache-Control': 'no-store' },
-      },
-    );
-
-    response.cookies.set({
-      name: ORDER_ACCESS_COOKIE_NAME,
-      value: placement.orderAccessToken,
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      path: ORDER_ACCESS_COOKIE_PATH,
-      maxAge: ORDER_ACCESS_COOKIE_MAX_AGE,
-    });
+    let finalOrderSnapshot: typeof placement.order & {
+      carrier?: string;
+      trackingNumber?: string;
+      estimatedDelivery?: string;
+    } = placement.order;
 
     try {
       const { getSupabaseAdmin } = await import('@/lib/server/supabase-admin');
       const { getAuthenticatedCustomer, persistShippingAddressToCustomer } = await import('@/lib/server/customer');
+      const { calculateAuthoritativeCartTotals } = await import('@/lib/server/checkout-pricing');
       const supabaseAdmin = getSupabaseAdmin();
 
       const { customer } = await getAuthenticatedCustomer(request);
       const customerId = customer?.id || null;
 
+      let authoritativeTotals: Awaited<ReturnType<typeof calculateAuthoritativeCartTotals>> | null = null;
+      try {
+        authoritativeTotals = await calculateAuthoritativeCartTotals({
+          items: payload.items,
+          shippingSpeed: payload.shippingSpeed,
+          paymentMethod: 'cod',
+          couponCode: payload.couponCode,
+          buyerContext: {
+            isWholesaleApproved: customer?.b2bStatus === 'APPROVED',
+            businessName: customer?.businessName || null,
+            tradeName: customer?.tradeName || null,
+            email: customer?.email || payload.customer.email || null,
+            userId: customerId,
+            isVerifiedBuyer: Boolean(customerId),
+          },
+        });
+      } catch (totErr) {
+        console.warn('Could not recompute authoritative COD totals:', totErr);
+      }
+
       const { data: orderRow } = await supabaseAdmin
         .from('ecommerce_orders')
-        .select('id, storeId, factoryId, shippingAddressSnapshot')
+        .select('id, storeId, factoryId, shippingAddressSnapshot, customerSnapshot')
         .eq('orderNumber', placement.order.orderNumber)
         .maybeSingle();
 
       if (orderRow) {
+        const now = new Date().toISOString();
+        const existingCustomerSnap =
+          orderRow.customerSnapshot && typeof orderRow.customerSnapshot === 'object'
+            ? (orderRow.customerSnapshot as Record<string, unknown>)
+            : {};
+
+        const orderPatch: Record<string, unknown> = {
+          paymentStatus: 'COD',
+          customerSnapshot: {
+            ...existingCustomerSnap,
+            paymentMethod: 'Cash on delivery',
+          },
+          updatedAt: now,
+        };
         if (customerId) {
+          orderPatch.customerId = customerId;
+        }
+        if (authoritativeTotals) {
+          orderPatch.subtotal = authoritativeTotals.subtotal;
+          orderPatch.discountAmount = authoritativeTotals.couponDiscount;
+          orderPatch.shippingAmount = authoritativeTotals.shippingCost;
+          orderPatch.totalAmount = authoritativeTotals.finalTotal;
+          finalOrderSnapshot = {
+            ...finalOrderSnapshot,
+            subtotal: authoritativeTotals.subtotal,
+            discountAmount: authoritativeTotals.couponDiscount,
+            shippingAmount: authoritativeTotals.shippingCost,
+            totalAmount: authoritativeTotals.finalTotal,
+            paymentStatus: 'COD',
+          };
+        }
+
+        await supabaseAdmin
+          .from('ecommerce_orders')
+          .update(orderPatch)
+          .eq('id', orderRow.id);
+
+        if (authoritativeTotals) {
           await supabaseAdmin
-            .from('ecommerce_orders')
-            .update({ customerId, updatedAt: new Date().toISOString() })
-            .eq('id', orderRow.id);
+            .from('ecommerce_payments')
+            .update({ amount: authoritativeTotals.finalTotal, updatedAt: now })
+            .eq('orderId', orderRow.id);
         }
 
         const trackingNum = `CX-EXP-${Math.floor(100000 + Math.random() * 900000)}`;
         const carrier = payload.shippingSpeed === 'exp' ? 'CarXen Express Dedicated Line' : 'CarXen Dedicated Logistics Fleet';
-        const now = new Date().toISOString();
 
         await supabaseAdmin.from('ecommerce_shipments').insert({
           id: `ship_${crypto.randomUUID().replace(/-/g, '')}`,
@@ -112,6 +157,13 @@ export async function POST(request: Request) {
           createdAt: now,
           updatedAt: now,
         });
+
+        finalOrderSnapshot = {
+          ...finalOrderSnapshot,
+          carrier,
+          trackingNumber: trackingNum,
+          estimatedDelivery: payload.shippingSpeed === 'exp' ? 'Within 48 hours' : 'Within 3-4 days',
+        };
 
         // Auto-persist delivery address ONLY for authenticated customers
         if (customerId) {
@@ -136,6 +188,24 @@ export async function POST(request: Request) {
     } catch (linkErr) {
       console.warn('Could not link customer/shipment to placed order:', linkErr);
     }
+
+    const response = NextResponse.json(
+      { order: finalOrderSnapshot },
+      {
+        status: 201,
+        headers: { 'Cache-Control': 'no-store' },
+      },
+    );
+
+    response.cookies.set({
+      name: ORDER_ACCESS_COOKIE_NAME,
+      value: placement.orderAccessToken,
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: ORDER_ACCESS_COOKIE_PATH,
+      maxAge: ORDER_ACCESS_COOKIE_MAX_AGE,
+    });
 
     return response;
   } catch (error) {

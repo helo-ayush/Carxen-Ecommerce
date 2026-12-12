@@ -147,6 +147,7 @@ export default function WholesaleProductDetailPage() {
     wholesaleBasket,
     wholesaleBasketSkuCount,
     addToWholesaleBasket,
+    updateWholesaleBasketQty,
     showToast,
   } = useApp();
 
@@ -215,6 +216,7 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
     wholesaleBasket,
     wholesaleBasketSkuCount,
     addToWholesaleBasket,
+    updateWholesaleBasketQty,
     showToast,
   } = useApp();
 
@@ -402,7 +404,12 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
     }
     const safeQty = maxCustomQty !== null ? Math.min(maxCustomQty, Math.max(moq, quantity)) : Math.max(moq, quantity);
     setIsAdding(true);
-    addToWholesaleBasket(effectiveVariantId, safeQty);
+    if (wholesaleBasket[effectiveVariantId]) {
+      updateWholesaleBasketQty(effectiveVariantId, safeQty);
+      showToast(`Updated basket quantity for ${product.n} to ${safeQty} units.`);
+    } else {
+      addToWholesaleBasket(effectiveVariantId, safeQty);
+    }
     setTimeout(() => setIsAdding(false), 700);
   };
 
@@ -430,8 +437,8 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
       .slice(0, 4);
   }, [product, products]);
 
-  const isInBasket = Boolean(wholesaleBasket[product.id]);
-  const currentInBasketQty = wholesaleBasket[product.id] || 0;
+  const isInBasket = Boolean(wholesaleBasket[effectiveVariantId]);
+  const currentInBasketQty = wholesaleBasket[effectiveVariantId] || 0;
   const isDraftDifferent = isInBasket && quantity !== currentInBasketQty;
 
   const partnerTier = 'Verified Wholesale Partner';

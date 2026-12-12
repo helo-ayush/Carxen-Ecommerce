@@ -37,19 +37,24 @@ const STAGES = [
 ];
 
 function getStageLevel(status?: string) {
-  switch (status) {
-    case 'CONFIRMED':
+  switch (String(status || '').toUpperCase()) {
+    case 'PENDING':
     case 'CONFIRMED_BY_BUYER':
       return 1;
     case 'UNDER_CARXEN_REVIEW':
     case 'UNDER_VEDA_REVIEW':
       return 2;
+    case 'CONFIRMED':
     case 'ACCEPTED':
       return 3;
+    case 'PACKED':
+    case 'PROCESSING':
     case 'IN_PRODUCTION':
       return 4;
     case 'READY_TO_DISPATCH':
     case 'DISPATCHED':
+    case 'SHIPPED':
+    case 'OUT_FOR_DELIVERY':
       return 4.5;
     case 'DELIVERED':
       return 5;
@@ -87,6 +92,7 @@ export default function WholesaleOrderDetailPage() {
     cancelOrder,
     openSupportModal,
     b2bProfile,
+    getAuthHeaders,
   } = useApp();
 
   const [serverOrder, setServerOrder] = useState<any | null>(null);
@@ -128,7 +134,12 @@ export default function WholesaleOrderDetailPage() {
       try {
         setLoading(true);
         setError(null);
-        const res = await fetch(`/api/storefront/wholesale/order?orderNumber=${encodeURIComponent(orderId)}`);
+        const authHeaders = await getAuthHeaders();
+        const res = await fetch(`/api/storefront/wholesale/order?orderNumber=${encodeURIComponent(orderId)}`, {
+          headers: authHeaders,
+          credentials: 'include',
+          cache: 'no-store',
+        });
         const data = await res.json().catch(() => ({}));
 
         if (!isMounted) return;
@@ -169,12 +180,20 @@ export default function WholesaleOrderDetailPage() {
 
   const handleReorder = () => {
     if (!activeOrder?.items) return;
+    let added = 0;
     activeOrder.items.forEach((item: any) => {
-      const pid = item.productId || item.product_id;
-      if (pid) addToWholesaleBasket(pid, item.quantity || 1);
+      const pid = Number(item.productPublicId ?? item.productId ?? item.product_id);
+      if (Number.isFinite(pid) && pid > 0) {
+        addToWholesaleBasket(pid, item.quantity || 1);
+        added += 1;
+      }
     });
-    showToast(`Copied ${activeOrder.items.length} SKUs to Order Basket.`);
-    router.push('/wholesale/order-basket');
+    if (added > 0) {
+      showToast(`Copied ${added} SKU(s) to Order Basket.`);
+      router.push('/wholesale/order-basket');
+    } else {
+      showToast('Could not match SKUs from this order to the active catalog.');
+    }
   };
 
   const handleConfirmCancel = async () => {
@@ -262,11 +281,14 @@ export default function WholesaleOrderDetailPage() {
   const currentLevel = getStageLevel(status);
   const isCancelled = status === 'CANCELLED';
 
-  const paymentMethod = activeOrder.paymentMethod || 'Cash on delivery';
+  const paymentMethod =
+    activeOrder.paymentMethod ||
+    activeOrder.customerSnapshot?.paymentMethod ||
+    'Cash on delivery';
   const paymentStatus = activeOrder.paymentStatus || 'PENDING';
   const isPaid = paymentStatus === 'PAID' || paymentMethod.toLowerCase().includes('razorpay');
 
-  const shippingAddr = activeOrder.shippingAddress || {};
+  const shippingAddr = activeOrder.shippingAddressSnapshot || activeOrder.shippingAddress || {};
   const addrText = typeof shippingAddr === 'string'
     ? shippingAddr
     : [shippingAddr.addressLine1 || shippingAddr.line1, shippingAddr.city, shippingAddr.state, shippingAddr.postalCode]
@@ -285,10 +307,22 @@ export default function WholesaleOrderDetailPage() {
     'Registered GSTIN Verified';
 
   const items = activeOrder.items || [];
-  const totalAmount = activeOrder.totalAmount || 0;
-  const subtotal = activeOrder.subtotal || Math.round(totalAmount / 1.18);
-  const taxAmount = activeOrder.taxAmount || (totalAmount - subtotal);
-  const discountAmount = activeOrder.discountAmount || 0;
+  const totalAmount = Number(activeOrder.totalAmount || 0);
+  const subtotal =
+    typeof activeOrder.subtotal === 'number'
+      ? activeOrder.subtotal
+      : Math.round(totalAmount / 1.18);
+  const taxAmount =
+    typeof activeOrder.taxAmount === 'number'
+      ? activeOrder.taxAmount
+      : Math.max(0, totalAmount - subtotal);
+  const discountAmount = Number(activeOrder.discountAmount || 0);
+  const shippingAmount = Number(activeOrder.shippingAmount || 0);
+  const shipmentInfo = activeOrder.shipment || (activeOrder.trackingNumber || activeOrder.carrier ? {
+    carrier: activeOrder.carrier,
+    trackingNumber: activeOrder.trackingNumber,
+    status: activeOrder.fulfillmentStatus || activeOrder.status,
+  } : null);
 
   // Cancellation Relief Eligibility (within 6 hours)
   const hoursElapsed = (Date.now() - new Date(placedDate).getTime()) / (1000 * 60 * 60);
@@ -488,7 +522,17 @@ export default function WholesaleOrderDetailPage() {
                 }}
               >
                 <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'currentColor' }} />
-                <span>{status === 'IN_PRODUCTION' ? 'In Factory Production' : status === 'ACCEPTED' ? 'Order Accepted' : 'Under CarXen Review'}</span>
+                <span>
+                  {status === 'IN_PRODUCTION' || status === 'PACKED' || status === 'PROCESSING'
+                    ? 'Packed / In Factory Production'
+                    : status === 'SHIPPED' || status === 'DISPATCHED'
+                      ? 'Dispatched / In Transit'
+                      : status === 'OUT_FOR_DELIVERY'
+                        ? 'Out for Delivery'
+                        : status === 'ACCEPTED' || status === 'CONFIRMED'
+                          ? 'Order Accepted'
+                          : 'Under CarXen Review'}
+                </span>
               </span>
             )}
 
@@ -620,10 +664,11 @@ export default function WholesaleOrderDetailPage() {
                 </div>
               ) : (
                 items.map((item: any, idx: number) => {
-                  const unitPrice = item.unitPrice || item.unit_price || 0;
-                  const qty = item.quantity || 1;
-                  const lineTotal = item.lineSubtotal || item.totalPrice || item.total_price || (unitPrice * qty);
-                  const sku = item.sku || `CX-SKU-${item.productId || idx + 1}`;
+                  const unitPrice = Number(item.unitPriceSnapshot ?? item.unitPrice ?? item.unit_price ?? 0);
+                  const qty = Number(item.quantity || 1);
+                  const lineTotal = Number(item.lineSubtotal ?? item.totalPrice ?? item.total_price ?? unitPrice * qty);
+                  const sku = item.skuSnapshot || item.sku || `CX-SKU-${item.productPublicId || item.productId || idx + 1}`;
+                  const itemName = item.nameSnapshot || item.name || item.title || 'Automotive Component';
 
                   return (
                     <div
@@ -633,7 +678,7 @@ export default function WholesaleOrderDetailPage() {
                     >
                       <div className="ws-order-item-left">
                         <span className="ws-order-item-name" style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a' }}>
-                          {item.name || item.title || 'Automotive Component'}
+                          {itemName}
                         </span>
                         <div style={{ display: 'flex', gap: '10px', marginTop: '4px', fontSize: '12px', color: '#64748b' }}>
                           <span className="ws-order-item-sku">{sku}</span>
@@ -699,7 +744,7 @@ export default function WholesaleOrderDetailPage() {
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px', fontSize: '13.5px', color: '#475569' }}>
-                <span>GST (18% ITC Eligible):</span>
+                <span>{taxAmount > 0 ? 'GST (ITC Eligible):' : 'GST (COD Consignment):'}</span>
                 <span style={{ fontWeight: 600, color: '#0f172a' }}>{formatINR(taxAmount)}</span>
               </div>
 
@@ -712,18 +757,29 @@ export default function WholesaleOrderDetailPage() {
 
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '14px', fontSize: '13.5px', color: '#475569' }}>
                 <span>Factory Dedicated Freight:</span>
-                <span style={{ fontWeight: 700, color: '#059669' }}>FREE (B2B Partner)</span>
+                <span style={{ fontWeight: 700, color: shippingAmount > 0 ? '#0f172a' : '#059669' }}>
+                  {shippingAmount > 0 ? formatINR(shippingAmount) : 'FREE (B2B Partner)'}
+                </span>
               </div>
 
               <div style={{ borderTop: '2px dashed #e2e8f0', paddingTop: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>Commercial Invoice Total</div>
-                  <div style={{ fontSize: '11px', color: '#64748b' }}>Includes 18% GST with full ITC eligibility</div>
+                  <div style={{ fontSize: '11px', color: '#64748b' }}>
+                    {taxAmount > 0 ? 'Includes applicable GST with full ITC eligibility' : 'Cash on Delivery consignment (excl. GST)'}
+                  </div>
                 </div>
                 <div style={{ fontSize: '20px', fontWeight: 900, color: '#0f172a' }}>
                   {formatINR(totalAmount)}
                 </div>
               </div>
+              {shipmentInfo && (shipmentInfo.carrier || shipmentInfo.trackingNumber) && (
+                <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid #e2e8f0', fontSize: '12.5px', color: '#475569' }}>
+                  <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: '4px' }}>Shipment & Tracking</div>
+                  {shipmentInfo.carrier ? <div>Carrier: <strong>{shipmentInfo.carrier}</strong></div> : null}
+                  {shipmentInfo.trackingNumber ? <div>Tracking #: <strong>{shipmentInfo.trackingNumber}</strong></div> : null}
+                </div>
+              )}
             </div>
 
             {/* Buyer Snapshot & Partner Verification Card */}

@@ -39,6 +39,7 @@ export default function WholesaleCatalogPage() {
     wholesaleBasketCount,
     wholesaleBasketSubtotal,
     addToWholesaleBasket,
+    updateWholesaleBasketQty,
     showToast,
     vehicleBrands: appVehicleBrands,
     availableVehicles,
@@ -365,6 +366,9 @@ export default function WholesaleCatalogPage() {
     dynamicCategories,
     selectedBrand,
     selectedModel,
+    selectedYear,
+    selectedFuel,
+    includeUniversalFit,
     search,
   ]);
 
@@ -400,7 +404,12 @@ export default function WholesaleCatalogPage() {
     }
     const rawQty = customQty || rowQuantities[p.id] || moq;
     const qty = maxCustomQty !== null ? Math.min(maxCustomQty, Math.max(moq, rawQty)) : Math.max(moq, rawQty);
-    addToWholesaleBasket(p.id, qty);
+    if (wholesaleBasket[p.id]) {
+      updateWholesaleBasketQty(p.id, qty);
+      showToast(`Updated basket quantity for ${p.n} to ${qty} units.`);
+    } else {
+      addToWholesaleBasket(p.id, qty);
+    }
   };
 
   const handleFillAllVisibleMoqs = () => {

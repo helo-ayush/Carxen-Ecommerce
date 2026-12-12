@@ -75,12 +75,18 @@ function HeaderContent() {
     setCheckingWholesaleStatus(true);
     try {
       await refreshCustomerProfile();
-      const st = b2bProfile?.status;
-      if (st === 'APPROVED') {
+      let latestStatus = b2bProfile?.status;
+      try {
+        const stored = localStorage.getItem('cx_b2b_profile');
+        if (stored) {
+          latestStatus = JSON.parse(stored)?.status || latestStatus;
+        }
+      } catch {}
+      if (latestStatus === 'APPROVED') {
         showToast('Congratulations! Your dealer account is approved & active.');
-      } else if (st === 'INQUIRY') {
+      } else if (latestStatus === 'INQUIRY') {
         showToast('Action Required: Commercial desk requested additional information.');
-      } else if (st === 'REJECTED') {
+      } else if (latestStatus === 'REJECTED') {
         showToast('Application status: Declined by commercial underwriting desk.');
       } else {
         showToast('Application status: Commercial review is in progress.');
@@ -581,7 +587,10 @@ function HeaderContent() {
                       onClick={() => {
                         setSearchVal('');
                         if (isShopPage) {
-                          router.push('/shop');
+                          const params = new URLSearchParams(searchParams?.toString() || '');
+                          params.delete('q');
+                          const qs = params.toString();
+                          router.push(qs ? `/shop?${qs}` : '/shop');
                         }
                       }}
                       aria-label="Clear search"

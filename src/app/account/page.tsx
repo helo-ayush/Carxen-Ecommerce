@@ -737,7 +737,7 @@ function AccountContent() {
     ` : `
       <div class="totals-row"><span>IGST (18%):</span><span>${formatINR(totalGst)}</span></div>
     `}
-    <div class="totals-row"><span>Shipping & Handling:</span><span>FREE</span></div>
+    <div class="totals-row"><span>Shipping & Handling:</span><span>${Number(order.shippingAmount || 0) > 0 ? formatINR(Number(order.shippingAmount)) : 'FREE'}</span></div>
     <div class="totals-row grand"><span>Total Amount:</span><span>${formatINR(order.totalAmount)}</span></div>
   </div>
 
@@ -1588,7 +1588,9 @@ function AccountContent() {
                                 );
                               }
 
-                              if (!isDelivered && isWithin6h) {
+                              const isPaidOrder = ['PAID', 'CAPTURED'].includes(String(order.paymentStatus || '').toUpperCase());
+
+                              if (!isDelivered && isWithin6h && !isPaidOrder) {
                                 return (
                                   <button
                                     type="button"
@@ -1607,7 +1609,7 @@ function AccountContent() {
                                       alignItems: 'center',
                                       gap: '5px',
                                     }}
-                                    title="Cancel order within 6-hour relief period"
+                                    title="Cancel COD order within 6-hour relief period"
                                   >
                                     <XCircle size={13} />
                                     <span>Cancel Order ({hoursLeft}h left)</span>
@@ -1615,14 +1617,14 @@ function AccountContent() {
                                 );
                               }
 
-                              if (!isDelivered && !isWithin6h) {
+                              if (!isDelivered && (!isWithin6h || isPaidOrder)) {
                                 return (
                                   <button
                                      type="button"
                                      onClick={() => {
                                        openSupportModal({
                                          category: 'Order Cancellation Request',
-                                         initialMessage: `I would like to request cancellation for Order #${order.orderNumber} (Placed on ${order.placedAt ? new Date(order.placedAt).toLocaleDateString() : 'N/A'}, Total: ₹${order.totalAmount || 0}). The 6-hour relief window has elapsed. Please assist with cancellation.`,
+                                         initialMessage: `I would like to request cancellation${isPaidOrder ? ' & refund' : ''} for Order #${order.orderNumber} (Placed on ${order.placedAt ? new Date(order.placedAt).toLocaleDateString() : 'N/A'}, Total: ₹${order.totalAmount || 0}). Please assist.`,
                                        });
                                      }}
                                      style={{

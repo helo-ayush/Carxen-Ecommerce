@@ -95,6 +95,7 @@ export default function WholesaleOrderBasketPage() {
     showToast,
     coupons,
     storefrontConfig,
+    getAuthHeaders,
   } = useApp();
 
   // Strict B2B verification gate
@@ -548,9 +549,11 @@ export default function WholesaleOrderBasketPage() {
 
     try {
       const payload = buildOrderPayload({ paymentMethod: 'Cash on delivery' });
+      const authHeaders = await getAuthHeaders();
       const res = await fetch('/api/storefront/wholesale/order', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
+        credentials: 'include',
         body: JSON.stringify(payload),
       });
 
@@ -610,9 +613,11 @@ export default function WholesaleOrderBasketPage() {
 
     // RAZORPAY ONLINE PAYMENT FLOW
     try {
+      const authHeaders = await getAuthHeaders();
       const createRes = await fetch('/api/storefront/wholesale/order', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
+        credentials: 'include',
         body: JSON.stringify(buildOrderPayload({ action: 'create-razorpay-order' })),
       });
 
@@ -703,9 +708,11 @@ export default function WholesaleOrderBasketPage() {
         ...paymentDetails,
       });
 
+      const authHeaders = await getAuthHeaders();
       const res = await fetch('/api/storefront/wholesale/order', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
+        credentials: 'include',
         body: JSON.stringify(payload),
       });
 
@@ -1483,7 +1490,7 @@ export default function WholesaleOrderBasketPage() {
             )}
 
             <div className="ws-price-row">
-              <span>{isCod ? 'GST (COD Exemption)' : 'GST (18% ITC Eligible)'}</span>
+              <span>{isCod ? 'GST (COD Consignment)' : 'GST (Applicable Slab · ITC Eligible)'}</span>
               <strong style={isCod ? { color: '#059669' } : undefined}>{isCod ? '₹0' : formatINR(gstAmount)}</strong>
             </div>
             <div className="ws-price-row">
@@ -1879,7 +1886,9 @@ export default function WholesaleOrderBasketPage() {
             </button>
 
             <div style={{ fontSize: '11px', color: '#94a3b8', textAlign: 'center', marginTop: '10px' }}>
-              Official Tax Invoice with 18% GST issued on fulfillment
+              {isCod
+                ? 'Commercial Dispatch Slip issued on COD confirmation'
+                : 'Official GST Tax Invoice (ITC eligible) issued on fulfillment'}
             </div>
           </div>
         </div>

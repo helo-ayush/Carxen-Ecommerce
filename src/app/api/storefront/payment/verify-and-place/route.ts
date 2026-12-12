@@ -221,7 +221,7 @@ export async function POST(request: Request) {
 
     const { data: orderRow } = await supabaseAdmin
       .from('ecommerce_orders')
-      .select('id, storeId, factoryId, shippingAddressSnapshot')
+      .select('id, storeId, factoryId, shippingAddressSnapshot, customerSnapshot')
       .eq('orderNumber', placement.order.orderNumber)
       .maybeSingle();
 
@@ -232,9 +232,30 @@ export async function POST(request: Request) {
       );
     }
 
+    const existingCustomerSnap =
+      orderRow.customerSnapshot && typeof orderRow.customerSnapshot === 'object'
+        ? (orderRow.customerSnapshot as Record<string, unknown>)
+        : {};
+    const resolvedPaymentLabel =
+      verifiedPayment?.method === 'upi'
+        ? 'UPI'
+        : verifiedPayment?.method === 'card'
+        ? 'Card'
+        : verifiedPayment?.method === 'netbanking'
+        ? 'Net banking'
+        : 'Razorpay';
+
     const orderUpdate: Record<string, any> = {
       paymentStatus: 'PAID',
       status: 'CONFIRMED',
+      subtotal: totals.subtotal,
+      discountAmount: totals.couponDiscount,
+      shippingAmount: totals.shippingCost,
+      totalAmount: totals.finalTotal,
+      customerSnapshot: {
+        ...existingCustomerSnap,
+        paymentMethod: resolvedPaymentLabel,
+      },
       updatedAt: now,
     };
 
@@ -258,6 +279,14 @@ export async function POST(request: Request) {
         { status: 500 }
       );
     }
+
+    // Remove placeholder PENDING payment row created by place_ecommerce_order RPC so only the verified Razorpay CAPTURED payment remains
+    await supabaseAdmin
+      .from('ecommerce_payments')
+      .delete()
+      .eq('orderId', orderRow.id)
+      .eq('provider', 'STOREFRONT')
+      .eq('status', 'PENDING');
 
     // Record payment transaction atomically; abort and rollback order + coupon usage on duplicate payment replay
     const { error: payErr } = await supabaseAdmin.from('ecommerce_payments').insert({

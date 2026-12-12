@@ -418,7 +418,11 @@ export default function CheckoutPage() {
   ) / 100;
   const totalGstAmount = Math.round((discountedProductSubtotal - taxableCartAmount) * 100) / 100;
   const selectedAddress = addresses.find((a) => a.id === selectedAddressId);
-  const destinationState = (newAddress.state || selectedAddress?.state || 'Delhi').trim().toLowerCase();
+  const destinationState = (
+    selectedAddressId === 'new' || !selectedAddress
+      ? newAddress.state || 'Delhi'
+      : selectedAddress.state || 'Delhi'
+  ).trim().toLowerCase();
   const isInterState = destinationState !== 'delhi' && destinationState !== 'dl' && destinationState !== 'new delhi';
   const cgstAmount = Math.round((totalGstAmount / 2) * 100) / 100;
   const sgstAmount = Math.round((totalGstAmount - cgstAmount) * 100) / 100;
@@ -502,6 +506,22 @@ export default function CheckoutPage() {
     const address = resolveShippingAddress();
     if (!address) {
       const msg = 'Please enter your recipient name, phone, postal code, city, and street address.';
+      setSubmitError(msg);
+      showToast(msg);
+      return;
+    }
+
+    const digitsPhone = String(address.phone || '').replace(/\D/g, '');
+    if (digitsPhone.length < 10) {
+      const msg = 'Please enter a valid 10-digit mobile number.';
+      setSubmitError(msg);
+      showToast(msg);
+      return;
+    }
+
+    const digitsPin = String(address.postalCode || '').trim();
+    if (!/^[1-9]\d{5}$/.test(digitsPin)) {
+      const msg = 'Please enter a valid 6-digit Indian PIN code.';
       setSubmitError(msg);
       showToast(msg);
       return;
@@ -911,7 +931,19 @@ export default function CheckoutPage() {
     }
   };
 
-  const activeAddress = addresses.find((a) => a.id === selectedAddressId) || addresses[0];
+  const activeAddress =
+    selectedAddressId === 'new'
+      ? {
+          id: 'new',
+          name: newAddress.name || userName,
+          phone: newAddress.phone || user?.phone || '',
+          addressLine1: newAddress.addressLine1,
+          addressLine2: newAddress.addressLine2,
+          city: newAddress.city,
+          state: newAddress.state,
+          postalCode: newAddress.postalCode,
+        }
+      : addresses.find((a) => a.id === selectedAddressId) || addresses[0];
 
   return (
     <div className="inf-ck-page-bg">
@@ -2141,17 +2173,17 @@ export default function CheckoutPage() {
 
                         {isInterState ? (
                           <div className="inf-ck-summary-row" style={{ fontSize: '12px', color: '#64748b' }}>
-                            <span>IGST (18% Incl.)</span>
+                            <span>IGST (Incl.)</span>
                             <span>{formatINR(totalGstAmount)}</span>
                           </div>
                         ) : (
                           <>
                             <div className="inf-ck-summary-row" style={{ fontSize: '12px', color: '#64748b' }}>
-                              <span>CGST (9% Incl.)</span>
+                              <span>CGST (Incl.)</span>
                               <span>{formatINR(cgstAmount)}</span>
                             </div>
                             <div className="inf-ck-summary-row" style={{ fontSize: '12px', color: '#64748b' }}>
-                              <span>SGST (9% Incl.)</span>
+                              <span>SGST (Incl.)</span>
                               <span>{formatINR(sgstAmount)}</span>
                             </div>
                           </>

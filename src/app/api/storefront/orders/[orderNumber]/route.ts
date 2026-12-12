@@ -74,20 +74,40 @@ export async function GET(
               .select('*')
               .eq('orderId', dbOrder.id);
 
-            // Fetch shipment
-            const { data: shipment } = await supabase
-              .from('ecommerce_shipments')
-              .select('*')
-              .eq('orderId', dbOrder.id)
-              .maybeSingle();
+            // Fetch shipment & payment
+            const [{ data: shipment }, { data: paymentRow }] = await Promise.all([
+              supabase
+                .from('ecommerce_shipments')
+                .select('*')
+                .eq('orderId', dbOrder.id)
+                .order('createdAt', { ascending: false })
+                .limit(1)
+                .maybeSingle(),
+              supabase
+                .from('ecommerce_payments')
+                .select('method, status, provider')
+                .eq('orderId', dbOrder.id)
+                .order('createdAt', { ascending: false })
+                .limit(1)
+                .maybeSingle(),
+            ]);
 
-            const items: StorefrontOrderItemSnapshot[] = (dbItems || []).map((it: any) => ({
-              productId: it.productId,
-              name: it.title || it.name || 'Auto Part',
-              quantity: it.quantity || 1,
-              unitPrice: Number(it.unitPrice || 0),
-              lineSubtotal: Number(it.totalPrice || it.lineSubtotal || 0),
-            }));
+            const items: StorefrontOrderItemSnapshot[] = (dbItems || []).map((it: any) => {
+              const numericProductId = Number(it.productPublicId ?? it.productId);
+              const qty = Math.max(1, Number(it.quantity) || 1);
+              const unitPrice = Number(it.unitPriceSnapshot ?? it.unitPrice ?? 0);
+              const lineSubtotal = Number(it.lineSubtotal ?? it.totalPrice ?? unitPrice * qty);
+              return {
+                productId: Number.isFinite(numericProductId) && numericProductId > 0 ? numericProductId : 0,
+                name: it.nameSnapshot || it.title || it.name || 'Auto Part',
+                quantity: qty,
+                unitPrice,
+                lineSubtotal,
+              };
+            });
+
+            const custSnap = (dbOrder.customerSnapshot as Record<string, any> | null) || {};
+            const shipMeta = (shipment?.metadata as Record<string, any> | null) || {};
 
             order = {
               orderNumber: dbOrder.orderNumber,
@@ -100,17 +120,21 @@ export async function GET(
               paymentStatus: dbOrder.paymentStatus || 'PAID',
               fulfillmentStatus: dbOrder.fulfillmentStatus || shipment?.status || 'PROCESSING',
               couponCode: dbOrder.couponCode || null,
-              customer: (dbOrder.customerSnapshot as any) || {
-                name: customer?.name || user?.user_metadata?.full_name || 'Driver',
-              },
+              customer: custSnap.name
+                ? (custSnap as any)
+                : {
+                    name: customer?.name || user?.user_metadata?.full_name || 'Driver',
+                    email: custSnap.email || customer?.email || user?.email || '',
+                    phone: custSnap.phone || customer?.phone || '',
+                  },
               shippingAddress: (dbOrder.shippingAddressSnapshot as any) || {},
               placedAt: dbOrder.placedAt || dbOrder.createdAt,
               items,
-              carrier: shipment?.carrier || dbOrder.carrier || undefined,
-              trackingNumber: shipment?.trackingNumber || dbOrder.trackingNumber || undefined,
-              estimatedDelivery: shipment?.estimatedDelivery || dbOrder.estimatedDelivery || undefined,
-              trackingUrl: shipment?.trackingUrl || dbOrder.trackingUrl || undefined,
-              paymentMethod: dbOrder.paymentMethod || undefined,
+              carrier: shipment?.carrier || undefined,
+              trackingNumber: shipment?.trackingNumber || undefined,
+              estimatedDelivery: shipMeta.estimatedDelivery || undefined,
+              trackingUrl: shipment?.trackingUrl || undefined,
+              paymentMethod: custSnap.paymentMethod || paymentRow?.method || undefined,
             };
           }
         }

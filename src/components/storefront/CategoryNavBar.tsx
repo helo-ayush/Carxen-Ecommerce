@@ -546,14 +546,22 @@ export function StorefrontCategoryBar() {
                         className="cx-more-card-head"
                         onClick={() => setOpenMenuId(null)}
                       >
-                        <div>
-                          <div className="cx-more-card-title">{group.name}</div>
-                          <div className="cx-more-card-count">
-                            {group.totalProductCount > 0
-                              ? `${group.totalProductCount} ${group.totalProductCount === 1 ? 'product' : 'products'}`
-                              : group.children.length > 0
-                              ? `${group.children.length} subcategories`
-                              : 'Browse department'}
+                        <div className="cx-more-card-head-left">
+                          <span className="cx-more-card-dot" aria-hidden="true" />
+                          <div>
+                            <div className="cx-more-card-title">{group.name}</div>
+                            <div className="cx-more-card-count">
+                              {[
+                                group.children.length > 0
+                                  ? `${group.children.length} ${group.children.length === 1 ? 'category' : 'categories'}`
+                                  : null,
+                                group.totalProductCount > 0
+                                  ? `${group.totalProductCount} ${group.totalProductCount === 1 ? 'product' : 'products'}`
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ') || 'Browse department'}
+                            </div>
                           </div>
                         </div>
                         <ChevronRight size={15} className="cx-megamenu-arrow" />
@@ -567,11 +575,20 @@ export function StorefrontCategoryBar() {
                               className={`cx-more-subpill ${activeCatSlug === sub.slug.toLowerCase() ? 'active' : ''}`}
                               onClick={() => setOpenMenuId(null)}
                             >
-                              {sub.name}
+                              <span>{sub.name}</span>
+                              <ChevronRight size={13} className="cx-more-subpill-arrow" />
                             </Link>
                           ))}
                         </div>
                       )}
+                      <Link
+                        href={`/shop?group=${encodeURIComponent(group.slug)}`}
+                        className="cx-more-card-footer"
+                        onClick={() => setOpenMenuId(null)}
+                      >
+                        <span>Explore {group.name}</span>
+                        <ArrowRight size={12} />
+                      </Link>
                     </div>
                   );
                 })}
@@ -662,92 +679,85 @@ export function LandingCategoriesDropdown() {
         <ChevronDown size={13} className="cx-chev" />
       </button>
 
-      {open && activeGroup && (
+      {open && categories.length > 0 && (
         <div
           className="cx-landing-mega"
           onMouseEnter={cancelClose}
           onMouseLeave={scheduleClose}
         >
-          <div className="cx-landing-mega-tabs">
-            {categories.map((group) => (
-              <button
-                key={group.id}
-                type="button"
-                className={`cx-landing-mega-tab ${activeGroup.id === group.id ? 'active' : ''}`}
-                onMouseEnter={() => setActiveTabId(group.id)}
-                onClick={() => setActiveTabId(group.id)}
-              >
-                {isUrl(group.artKey) && (
-                  <img
-                    src={group.artKey}
-                    alt=""
-                    style={{
-                      width: '16px',
-                      height: '16px',
-                      borderRadius: '4px',
-                      objectFit: 'cover',
-                      flexShrink: 0,
-                    }}
-                  />
-                )}
-                <span>{group.name}</span>
-                {group.totalProductCount > 0 && (
-                  <span style={{ opacity: 0.72, fontSize: '11px' }}>({group.totalProductCount})</span>
-                )}
-              </button>
-            ))}
+          <div className="cx-landing-mega-head">
+            <div>
+              <span className="cx-megamenu-eyebrow">
+                CarXen Catalogue · {categories.length} {categories.length === 1 ? 'Department' : 'Departments'}
+              </span>
+              <h3 className="cx-megamenu-title">Browse Categories</h3>
+            </div>
+            <Link
+              href="/shop"
+              className="cx-megamenu-viewall"
+              onClick={() => setOpen(false)}
+            >
+              <span>View All Parts ({products.length})</span>
+              <ArrowRight size={13} />
+            </Link>
           </div>
 
-          {activeGroup.children.length > 0 ? (
-            <div className="cx-megamenu-grid">
-              {activeGroup.children.map((sub) => (
+          <div className="cx-more-grid cx-landing-more-grid">
+            {categories.map((group) => (
+              <div key={group.id} className="cx-more-card">
                 <Link
-                  key={sub.id}
-                  href={`/shop?group=${encodeURIComponent(activeGroup.slug)}&cat=${encodeURIComponent(sub.slug)}`}
-                  className="cx-megamenu-card"
+                  href={`/shop?group=${encodeURIComponent(group.slug)}`}
+                  className="cx-more-card-head"
                   onClick={() => setOpen(false)}
                 >
-                  <div className="cx-megamenu-thumb">
-                    <SubcategoryVisualThumb sub={sub} products={products} parentArtKey={activeGroup.artKey} />
-                  </div>
-                  <div className="cx-megamenu-card-body">
-                    <span className="cx-megamenu-card-name">{sub.name}</span>
-                    <span className="cx-megamenu-card-meta">
-                      {sub.productCount > 0
-                        ? `${sub.productCount} ${sub.productCount === 1 ? 'product' : 'products'}`
-                        : 'Browse category'}
-                    </span>
+                  <div className="cx-more-card-head-left">
+                    <span className="cx-more-card-dot" aria-hidden="true" />
+                    <div>
+                      <div className="cx-more-card-title">{group.name}</div>
+                      <div className="cx-more-card-count">
+                        {[
+                          group.children.length > 0
+                            ? `${group.children.length} ${group.children.length === 1 ? 'category' : 'categories'}`
+                            : null,
+                          group.totalProductCount > 0
+                            ? `${group.totalProductCount} ${group.totalProductCount === 1 ? 'product' : 'products'}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || 'Browse department'}
+                      </div>
+                    </div>
                   </div>
                   <ChevronRight size={15} className="cx-megamenu-arrow" />
                 </Link>
-              ))}
-            </div>
-          ) : (
-            <div className="cx-megamenu-grid" style={{ gridTemplateColumns: 'minmax(260px, 340px)' }}>
-              <Link
-                href={`/shop?group=${encodeURIComponent(activeGroup.slug)}`}
-                className="cx-megamenu-card"
-                onClick={() => setOpen(false)}
-              >
-                <div className="cx-megamenu-thumb">
-                  {isUrl(activeGroup.artKey) ? (
-                    <img src={activeGroup.artKey} alt={activeGroup.name} loading="lazy" />
-                  ) : (
-                    <CategoryDeptIcon slug={activeGroup.slug} name={activeGroup.name} size={22} />
-                  )}
-                </div>
-                <div className="cx-megamenu-card-body">
-                  <span className="cx-megamenu-card-name">Explore {activeGroup.name}</span>
-                  <span className="cx-megamenu-card-meta">
-                    {activeGroup.totalProductCount > 0
-                      ? `${activeGroup.totalProductCount} ${activeGroup.totalProductCount === 1 ? 'product' : 'products'}`
-                      : 'Browse department'}
-                  </span>
-                </div>
-                <ChevronRight size={15} className="cx-megamenu-arrow" />
-              </Link>
-            </div>
-          )}
+
+                {group.children.length > 0 && (
+                  <div className="cx-more-subpills">
+                    {group.children.map((sub) => (
+                      <Link
+                        key={sub.id}
+                        href={`/shop?group=${encodeURIComponent(group.slug)}&cat=${encodeURIComponent(sub.slug)}`}
+                        className="cx-more-subpill"
+                        onClick={() => setOpen(false)}
+                      >
+                        <span>{sub.name}</span>
+                        <ChevronRight size={13} className="cx-more-subpill-arrow" />
+                      </Link>
+                    ))}
+                  </div>
+                )}
+
+                <Link
+                  href={`/shop?group=${encodeURIComponent(group.slug)}`}
+                  className="cx-more-card-footer"
+                  onClick={() => setOpen(false)}
+                >
+                  <span>Explore {group.name}</span>
+                  <ArrowRight size={12} />
+                </Link>
+              </div>
+            ))}
+          </div>
 
           <div className="cx-megamenu-footer">
             <div className="cx-landing-quick-links">
@@ -769,11 +779,11 @@ export function LandingCategoriesDropdown() {
               </Link>
             </div>
             <Link
-              href={`/shop?group=${encodeURIComponent(activeGroup.slug)}`}
+              href="/shop"
               className="cx-megamenu-viewall"
               onClick={() => setOpen(false)}
             >
-              <span>Explore all in {activeGroup.name}</span>
+              <span>Explore Full Catalogue</span>
               <ArrowRight size={13} />
             </Link>
           </div>

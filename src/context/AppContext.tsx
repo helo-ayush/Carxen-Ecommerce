@@ -641,6 +641,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setOrders([]);
             setAddresses([]);
             setB2bProfile(null);
+            setWholesaleBasket({});
+            setCar(null);
+            setGarageVehicles([]);
+            setSavedPayments([]);
+            setGstBilling(DEFAULT_GST_INFO);
             try {
               localStorage.removeItem('cx_demo_user');
               localStorage.removeItem('cx_user');
@@ -648,6 +653,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               localStorage.removeItem('cx_addresses');
               localStorage.removeItem('cx_user_profile');
               localStorage.removeItem('cx_auth_token');
+              localStorage.removeItem('cx_b2b_profile');
+              localStorage.removeItem('cx_wholesale_basket');
+              localStorage.removeItem('cx_car');
+              localStorage.removeItem('cx_garage_vehicles');
+              localStorage.removeItem('cx_saved_payments');
+              localStorage.removeItem('cx_gst_billing');
+              localStorage.removeItem('cx_communication_prefs');
             } catch {}
           }
         }
@@ -936,6 +948,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setAddresses([]);
     setB2bProfile(null);
     setWholesaleBasket({});
+    setCar(null);
+    setGarageVehicles([]);
+    setSavedPayments([]);
+    setGstBilling(DEFAULT_GST_INFO);
     try {
       localStorage.removeItem('cx_demo_user');
       localStorage.removeItem('cx_user');
@@ -946,6 +962,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       localStorage.removeItem('cx_custom_coupons');
       localStorage.removeItem('cx_b2b_profile');
       localStorage.removeItem('cx_wholesale_basket');
+      localStorage.removeItem('cx_car');
+      localStorage.removeItem('cx_garage_vehicles');
+      localStorage.removeItem('cx_saved_payments');
+      localStorage.removeItem('cx_gst_billing');
+      localStorage.removeItem('cx_communication_prefs');
       document.cookie = 'cx_session=; path=/; max-age=0; SameSite=Lax';
       void fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     } catch (e) {}
@@ -1905,7 +1926,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         },
         refreshCustomerProfile: async () => {
-          await fetchCustomerBackendProfile();
+          let token: string | undefined;
+          try {
+            const { data } = await supabase.auth.getSession();
+            token = data.session?.access_token || localStorage.getItem('cx_auth_token') || undefined;
+          } catch {}
+          await fetchCustomerBackendProfile(token);
           const headers = await getAuthHeaders();
           const response = await loadCatalogProducts(undefined, headers);
           setProducts(response.products);

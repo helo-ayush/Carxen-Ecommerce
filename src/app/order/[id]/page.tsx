@@ -226,12 +226,14 @@ function OrderTrackingContent() {
     ? {
         addressLine1: serverOrder.shippingAddress.addressLine1 || '',
         city: serverOrder.shippingAddress.city || '',
+        state: serverOrder.shippingAddress.state || '',
         postalCode: serverOrder.shippingAddress.postalCode || '',
         phone: serverOrder.customer?.phone || localOrder?.shippingAddress?.phone || '',
       }
     : localOrder?.shippingAddress || {
         addressLine1: '',
         city: '',
+        state: '',
         postalCode: '',
         phone: '',
       };
@@ -528,7 +530,7 @@ function OrderTrackingContent() {
                         )}
                       </div>
 
-                      {trackingUrl && (
+                      {trackingUrl && /^https?:\/\//i.test(trackingUrl) && (
                         <a
                           href={trackingUrl}
                           target="_blank"
@@ -670,7 +672,7 @@ function OrderTrackingContent() {
                       })()}
 
                       <div className="trk-cost-row total">
-                        <span>Total Paid</span>
+                        <span>{['PAID', 'CAPTURED'].includes(String(paymentStatus).toUpperCase()) ? 'Total Paid' : 'Total Payable (COD)'}</span>
                         <span style={{ color: 'var(--red, #e2231a)' }}>{formatINR(totalAmount)}</span>
                       </div>
                     </div>
@@ -686,7 +688,7 @@ function OrderTrackingContent() {
                 </Link>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  {trackingUrl && (
+                  {trackingUrl && /^https?:\/\//i.test(trackingUrl) && (
                     <a
                       href={trackingUrl}
                       target="_blank"

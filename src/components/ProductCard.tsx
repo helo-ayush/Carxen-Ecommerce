@@ -152,8 +152,7 @@ export function ProductCard({
     const specs = Array.isArray(product.sp) ? product.sp : [];
     const find = (pattern: RegExp) => specs.find(([key]) => pattern.test(key.trim()));
     const design = find(/^design( pattern)?$/i);
-    const hasRealColors = Array.isArray(product.colors) && product.colors.length > 0;
-    const selectedColourName = hasRealColors ? activeColor?.name?.trim() : undefined;
+    const selectedColourName = colorOptions.length > 0 ? activeColor?.name?.trim() : undefined;
     if (selectedColourName) {
       return design ? `${design[1]} · ${selectedColourName}` : selectedColourName;
     }

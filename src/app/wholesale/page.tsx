@@ -432,10 +432,10 @@ export default function WholesaleDashboardPage() {
                 </div>
                 <div className="ws-gate-req-text">
                   <div className="ws-gate-req-header">
-                    <strong>Mandatory Business Documentation</strong>
-                    <span className="ws-req-chip blue">Active GSTIN + Card</span>
+                    <strong>Business Documentation</strong>
+                    <span className="ws-req-chip blue">Business Card + GSTIN (Optional)</span>
                   </div>
-                  <p>Active GSTIN identification and a genuine Visiting / Business Card upload are compulsory for trade underwriting approval.</p>
+                  <p>Upload a genuine Visiting / Business Card (and your GSTIN if registered) for commercial underwriting approval.</p>
                 </div>
               </div>
             </div>
@@ -525,7 +525,7 @@ export default function WholesaleDashboardPage() {
               Authorized Dealership Registration
             </h1>
             <p>
-              Unlock factory-direct procurement, dealer pricing, and zero-website-payment commercial billing through CarXen.
+              Unlock factory-direct procurement, dealer pricing, and flexible online or COD commercial billing through CarXen.
             </p>
           </div>
           <div className="ws-header-actions">
