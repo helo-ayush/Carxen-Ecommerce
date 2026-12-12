@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { ProductArt } from '@/components/ProductArt';
+import { getWholesaleProductPath } from '@/lib/product-url';
 import { formatINR } from '@/data/products';
 import type { Product } from '@/data/products';
 import { categoryLabel, compareCategories } from '@/lib/storefront/categories';
@@ -412,15 +413,15 @@ export default function QuickOrderPage() {
                     {/* Product & SKU Details */}
                     <td>
                       <div className="b2b-qo-product-cell">
-                        <Link href={`/wholesale/product/${p.id}`} className="b2b-qo-thumb" title={`View ${p.n}`}>
+                        <Link href={getWholesaleProductPath(p)} className="b2b-qo-thumb" title={`View ${p.n}`}>
                           <ProductArt product={p} />
                         </Link>
                         <div className="b2b-qo-info">
-                          <Link href={`/wholesale/product/${p.id}`} className="b2b-qo-title">
+                          <Link href={getWholesaleProductPath(p)} className="b2b-qo-title">
                             {p.n}
                           </Link>
                           <div className="b2b-qo-meta-row">
-                            <Link href={`/wholesale/product/${p.id}`} className="b2b-qo-sku-badge" title={p.slug || `CX-${String(p.id).padStart(4, '0')}`}>
+                            <Link href={getWholesaleProductPath(p)} className="b2b-qo-sku-badge" title={p.slug || `CX-${String(p.id).padStart(4, '0')}`}>
                               {p.slug || `CX-${String(p.id).padStart(4, '0')}`}
                             </Link>
                             <span className="b2b-qo-cat-tag">

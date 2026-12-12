@@ -6,6 +6,7 @@ import Link from 'next/link';
 import type { Product } from '@/data/products';
 import { formatINR, TINT_OPTIONS } from '@/data/products';
 import { ProductArt } from '@/components/ProductArt';
+import { getWholesaleProductPath } from '@/lib/product-url';
 import { categoryLabel } from '@/lib/storefront/categories';
 import { getWholesaleTiers } from '@/lib/storefront/wholesale-pricing';
 import { getWholesaleQtyRules, snapWholesaleQty } from '@/lib/storefront/wholesale-qty';
@@ -109,7 +110,7 @@ export function WholesaleProductCard({
   const marginPercent = Math.round(((retailPrice - t1) / retailPrice) * 100);
 
   const handleCardClick = () => {
-    router.push(`/wholesale/product/${activeProduct.id}`);
+    router.push(getWholesaleProductPath(activeProduct));
   };
 
   const handleQtyChange = (val: number) => {

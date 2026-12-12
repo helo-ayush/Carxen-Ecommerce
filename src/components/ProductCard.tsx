@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import type { Product } from '@/data/products';
 import { formatINR, TINT_OPTIONS } from '@/data/products';
 import { ProductArt } from '@/components/ProductArt';
+import { getProductPath } from '@/lib/product-url';
 import {
   categoryLabel,
   isMatCategory,
@@ -90,7 +91,7 @@ export function ProductCard({
   const handlePrefetch = () => {
     if (prefetchedRef.current) return;
     prefetchedRef.current = true;
-    router.prefetch(`/product/${activeProductId}`);
+    router.prefetch(getProductPath(activeProductId, product.n));
   };
 
   const discountPercent =
@@ -99,7 +100,7 @@ export function ProductCard({
       : 0;
 
   const handleCardClick = () => {
-    router.push(`/product/${activeProductId}`);
+    router.push(getProductPath(activeProductId, product.n));
   };
 
   const isOutOfStock =

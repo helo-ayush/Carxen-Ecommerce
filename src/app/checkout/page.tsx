@@ -8,6 +8,7 @@ import { useApp } from '@/context/AppContext';
 import { formatINR, resolveStorefrontProductById } from '@/data/products';
 import { CatalogState } from '@/components/CatalogState';
 import { ProductArt } from '@/components/ProductArt';
+import { getProductPath } from '@/lib/product-url';
 import { Footer } from '@/components/Footer';
 import { CityAutocomplete } from '@/components/ui/CityAutocomplete';
 import { StateAutocomplete } from '@/components/ui/StateAutocomplete';
@@ -1086,7 +1087,7 @@ export default function CheckoutPage() {
                             {it.qty}×
                           </span>
                           <Link
-                            href={`/product/${it.id}`}
+                            href={getProductPath(it.id, it.name)}
                             className="inf-ck-confirm-product-link"
                             title={`View ${it.name}`}
                           >
@@ -1857,7 +1858,7 @@ export default function CheckoutPage() {
                           <div className="inf-ck-item" key={product.id}>
                             <div className="inf-ck-item-thumb-wrap">
                               <Link
-                                href={`/product/${product.id}`}
+                                href={getProductPath(product)}
                                 className="inf-ck-item-thumb-link"
                                 title={`View ${product.n}`}
                               >
@@ -1874,7 +1875,7 @@ export default function CheckoutPage() {
                             </div>
 
                             <Link
-                              href={`/product/${product.id}`}
+                              href={getProductPath(product)}
                               className="inf-ck-item-name"
                               title={`View ${product.n}`}
                             >

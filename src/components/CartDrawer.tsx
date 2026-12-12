@@ -7,6 +7,7 @@ import { useApp } from '@/context/AppContext';
 import { formatINR, resolveStorefrontProductById } from '@/data/products';
 import { CatalogState } from './CatalogState';
 import { ProductArt } from './ProductArt';
+import { getProductPath } from '@/lib/product-url';
 import {
   ShoppingBag,
   X,
@@ -200,7 +201,7 @@ export function CartDrawer() {
                   <div className="cx-cart-card" key={product.id}>
                     {/* Thumbnail */}
                     <Link
-                      href={`/product/${product.id}`}
+                      href={getProductPath(product)}
                       onClick={closeCart}
                       className="cx-cart-card-thumb"
                     >
@@ -212,7 +213,7 @@ export function CartDrawer() {
                       <div>
                         <div className="cx-cart-card-top-row">
                           <Link
-                            href={`/product/${product.id}`}
+                            href={getProductPath(product)}
                             onClick={closeCart}
                             className="cx-cart-card-title"
                           >
@@ -278,7 +279,7 @@ export function CartDrawer() {
                     {upsellProducts.map((addon) => (
                       <div className="cx-cart-upsell-item" key={addon.id}>
                         <Link
-                          href={`/product/${addon.id}`}
+                          href={getProductPath(addon)}
                           onClick={closeCart}
                           className="cx-cart-upsell-thumb"
                           title={`View ${addon.n}`}
@@ -287,7 +288,7 @@ export function CartDrawer() {
                         </Link>
                         <div className="cx-cart-upsell-info">
                           <Link
-                            href={`/product/${addon.id}`}
+                            href={getProductPath(addon)}
                             onClick={closeCart}
                             className="cx-cart-upsell-name"
                             title={`View ${addon.n}`}

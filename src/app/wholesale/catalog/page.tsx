@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { ProductArt } from '@/components/ProductArt';
+import { getWholesaleProductPath } from '@/lib/product-url';
 import { formatINR } from '@/data/products';
 import type { Product } from '@/data/products';
 import { getWholesaleTiers } from '@/lib/storefront/wholesale-pricing';
@@ -916,11 +917,11 @@ export default function WholesaleCatalogPage() {
                   <tr key={p.id}>
                     <td>
                       <div className="ws-prod-cell">
-                        <Link href={`/wholesale/product/${p.id}`} className="ws-prod-art-thumb">
+                        <Link href={getWholesaleProductPath(p)} className="ws-prod-art-thumb">
                           <ProductArt product={p} />
                         </Link>
                         <div className="ws-prod-info">
-                          <Link href={`/wholesale/product/${p.id}`} className="ws-prod-name">
+                          <Link href={getWholesaleProductPath(p)} className="ws-prod-name">
                             {p.n}
                           </Link>
                           <div className="ws-prod-meta">

@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/seo';
 import { getStorefrontProducts } from '@/lib/storefront/catalog';
+import { getProductPath } from '@/lib/product-url';
 
 export const revalidate = 3600;
 
@@ -23,7 +24,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     const { products } = await getStorefrontProducts();
     productRoutes = products.map((product) => ({
-      url: `${SITE_URL}/product/${product.id}`,
+      url: `${SITE_URL}${getProductPath(product)}`,
       lastModified,
       changeFrequency: 'weekly',
       priority: 0.8,

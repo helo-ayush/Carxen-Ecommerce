@@ -78,11 +78,12 @@ import {
 
 import { ProductImageLightbox } from '@/components/ProductImageLightbox';
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
+import { getProductPath, parseProductIdParam } from '@/lib/product-url';
 import '@/components/storefront/product-subtle-layout.css';
 
 export default function ProductDetailPage() {
   const params = useParams();
-  const id = Number(params?.id);
+  const id = parseProductIdParam(params?.id);
   const { products, catalogStatus, catalogError, retryCatalog } = useApp();
 
   const resolved = useMemo(() => {
@@ -102,6 +103,16 @@ export default function ProductDetailPage() {
 
   const product = resolved?.product;
   const initialColorIdx = resolved?.initialColorIdx ?? 0;
+
+  // Canonicalize legacy /product/10 URLs to /product/<slug>-10 without full reload
+  useEffect(() => {
+    if (!product || typeof window === 'undefined') return;
+    const activeVariantId = product.colors?.[initialColorIdx]?.variantId ?? product.id;
+    const canonicalPath = getProductPath(activeVariantId, product.n);
+    if (window.location.pathname !== canonicalPath) {
+      window.history.replaceState(null, '', `${canonicalPath}${window.location.search}${window.location.hash}`);
+    }
+  }, [product, initialColorIdx]);
 
   if (!product) {
     return (
@@ -573,7 +584,7 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
   const handleStartReview = () => {
     if (!user) {
       showToast('Please sign in to write a review for your purchases');
-      router.push(`/login?redirect=${encodeURIComponent(`/product/${product.id}#reviews-section`)}`);
+      router.push(`/login?redirect=${encodeURIComponent(`${getProductPath(product)}#reviews-section`)}`);
       return;
     }
 
@@ -1624,7 +1635,7 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
                         {/* Title & Price */}
                         <div className="ps-bundle-card-body">
                           <Link
-                            href={`/product/${bItem.id}`}
+                            href={getProductPath(bItem)}
                             className="ps-bundle-item-link"
                             onClick={(e) => e.stopPropagation()}
                           >

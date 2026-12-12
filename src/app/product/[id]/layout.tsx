@@ -5,6 +5,7 @@ import {
   type StorefrontProductSeo,
 } from '@/lib/storefront/catalog';
 import { SITE_URL, SITE_NAME } from '@/lib/seo';
+import { getProductPath, parseProductIdParam } from '@/lib/product-url';
 
 // Per-request deduplication between generateMetadata and ProductLayout.
 const getProductSeo = cache(async (productId: number) => {
@@ -17,8 +18,8 @@ const getProductSeo = cache(async (productId: number) => {
 
 export const revalidate = 300;
 
-function productUrl(id: number) {
-  return `${SITE_URL}/product/${id}`;
+function productUrl(id: number, name?: string | null) {
+  return `${SITE_URL}${getProductPath(id, name)}`;
 }
 
 function absoluteImageUrl(url: string): string {
@@ -115,9 +116,9 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const productId = Number(id);
-  const url = productUrl(productId);
-  const product = await getProductSeo(productId);
+  const productId = parseProductIdParam(id);
+  const product = Number.isFinite(productId) ? await getProductSeo(productId) : null;
+  const url = productUrl(product?.id ?? productId, product?.name);
 
   if (!product) {
     return {
@@ -165,14 +166,14 @@ export default async function ProductLayout({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const productId = Number(id);
-  const product = await getProductSeo(productId);
+  const productId = parseProductIdParam(id);
+  const product = Number.isFinite(productId) ? await getProductSeo(productId) : null;
 
   if (!product) {
     return <>{children}</>;
   }
 
-  const schema = buildProductSchema(product, productUrl(product.id));
+  const schema = buildProductSchema(product, productUrl(product.id, product.name));
 
   return (
     <>

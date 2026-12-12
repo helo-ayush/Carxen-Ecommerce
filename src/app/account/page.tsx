@@ -13,6 +13,7 @@ import {
 } from '@/lib/order-stages';
 import type { CustomerAddress, CustomerOrderHistoryRecord } from '@/types/customer';
 import { Footer } from '@/components/Footer';
+import { getProductPath } from '@/lib/product-url';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { CityAutocomplete } from '@/components/ui/CityAutocomplete';
 import { StateAutocomplete } from '@/components/ui/StateAutocomplete';
@@ -1442,7 +1443,7 @@ function AccountContent() {
                                     }}
                                   >
                                     <Link
-                                      href={`/product/${it.productId}`}
+                                      href={getProductPath(it.productId, it.name)}
                                       style={{ display: 'flex', alignItems: 'center', gap: '10px', textDecoration: 'none', color: 'inherit', flex: 1, minWidth: 0 }}
                                       title="Click to see product details"
                                     >
@@ -1483,7 +1484,7 @@ function AccountContent() {
                                   {/* Item Actions Row: See Product + Write/Edit/Delete Review */}
                                   <div className="ac-item-actions-row">
                                     <Link
-                                      href={`/product/${it.productId}`}
+                                      href={getProductPath(it.productId, it.name)}
                                       className="ac-btn-outline"
                                       style={{ height: '28px', fontSize: '11.5px', padding: '0 10px', textDecoration: 'none' }}
                                     >
@@ -2907,7 +2908,7 @@ function AccountContent() {
                   {reviewModalData.productName}
                 </div>
                 <Link
-                  href={`/product/${reviewModalData.productId}`}
+                  href={getProductPath(reviewModalData.productId, reviewModalData.productName)}
                   target="_blank"
                   style={{ fontSize: '11.5px', color: '#e2231a', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}
                 >

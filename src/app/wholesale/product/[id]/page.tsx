@@ -60,6 +60,7 @@ import {
   PlayCircle,
 } from 'lucide-react';
 import { ProductImageLightbox } from '@/components/ProductImageLightbox';
+import { getWholesaleProductPath, parseProductIdParam } from '@/lib/product-url';
 import { readFitment } from '@/lib/storefront/fitment';
 import '../../wholesale.css';
 
@@ -136,7 +137,8 @@ function getEnrichedSpecifications(product: Product) {
 export default function WholesaleProductDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const id = Number(params?.id);
+  const rawParam = Array.isArray(params?.id) ? params?.id[0] : params?.id;
+  const id = parseProductIdParam(rawParam);
 
   const {
     user,
@@ -154,12 +156,12 @@ export default function WholesaleProductDetailPage() {
   useEffect(() => {
     if (!authLoading) {
       if (!user) {
-        router.replace(`/login?redirect=/wholesale/product/${id}`);
+        router.replace(`/login?redirect=${encodeURIComponent(`/wholesale/product/${rawParam || id}`)}`);
       } else if (!isWholesaleApproved) {
         router.replace('/wholesale');
       }
     }
-  }, [authLoading, id, isWholesaleApproved, router, user]);
+  }, [authLoading, id, isWholesaleApproved, rawParam, router, user]);
 
   const resolved = useMemo(() => {
     for (const p of products) {
@@ -178,6 +180,16 @@ export default function WholesaleProductDetailPage() {
 
   const product = resolved?.product;
   const initialColorIdx = resolved?.initialColorIdx ?? 0;
+
+  // Canonicalize legacy /wholesale/product/10 URLs to /wholesale/product/<slug>-10
+  useEffect(() => {
+    if (!product || typeof window === 'undefined') return;
+    const activeVariantId = product.colors?.[initialColorIdx]?.variantId ?? product.id;
+    const canonicalPath = getWholesaleProductPath(activeVariantId, product.n);
+    if (window.location.pathname !== canonicalPath) {
+      window.history.replaceState(null, '', `${canonicalPath}${window.location.search}${window.location.hash}`);
+    }
+  }, [product, initialColorIdx]);
 
   if (authLoading || !user || !isWholesaleApproved) {
     return null;

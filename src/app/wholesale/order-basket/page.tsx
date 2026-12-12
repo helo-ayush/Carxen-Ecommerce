@@ -13,6 +13,7 @@ import { StateAutocomplete } from '@/components/ui/StateAutocomplete';
 import { PincodeAutocomplete } from '@/components/ui/PincodeAutocomplete';
 import { WholesaleIcon } from '@/components/wholesale/WholesaleIcon';
 import { ProductArt } from '@/components/ProductArt';
+import { getWholesaleProductPath } from '@/lib/product-url';
 import { CatalogState } from '@/components/CatalogState';
 import {
   Plus,
@@ -919,15 +920,15 @@ export default function WholesaleOrderBasketPage() {
                         <tr key={p.id}>
                           <td>
                             <div className="ws-item-cell">
-                              <Link href={`/wholesale/product/${p.id}`} className="ws-item-thumb" title={`View ${p.n}`}>
+                              <Link href={getWholesaleProductPath(p)} className="ws-item-thumb" title={`View ${p.n}`}>
                                 <ProductArt product={p} />
                               </Link>
                               <div className="ws-item-details">
-                                <Link href={`/wholesale/product/${p.id}`} className="ws-item-name">
+                                <Link href={getWholesaleProductPath(p)} className="ws-item-name">
                                   {p.n}
                                 </Link>
                                 <div className="ws-item-meta">
-                                  <Link href={`/wholesale/product/${p.id}`} className="ws-item-sku-badge" title={p.slug || `CX-${p.id}`}>
+                                  <Link href={getWholesaleProductPath(p)} className="ws-item-sku-badge" title={p.slug || `CX-${p.id}`}>
                                     Part #{p.slug || `CX-${p.id}`}
                                   </Link>
                                   <span>•</span>
@@ -1001,15 +1002,15 @@ export default function WholesaleOrderBasketPage() {
                 {basketLineItems.map(({ product: p, quantity, moq, isMoqMet, unitPrice, totalPrice }) => (
                   <div key={p.id} className="ws-mobile-item-card">
                     <div className="ws-mobile-item-top">
-                      <Link href={`/wholesale/product/${p.id}`} className="ws-mobile-item-thumb" title={`View ${p.n}`}>
+                      <Link href={getWholesaleProductPath(p)} className="ws-mobile-item-thumb" title={`View ${p.n}`}>
                         <ProductArt product={p} />
                       </Link>
                       <div className="ws-mobile-item-info">
-                        <Link href={`/wholesale/product/${p.id}`} className="ws-mobile-item-name">
+                        <Link href={getWholesaleProductPath(p)} className="ws-mobile-item-name">
                           {p.n}
                         </Link>
                         <div className="ws-mobile-item-meta">
-                          <Link href={`/wholesale/product/${p.id}`} className="ws-item-sku-badge" title={p.slug || `CX-${p.id}`}>
+                          <Link href={getWholesaleProductPath(p)} className="ws-item-sku-badge" title={p.slug || `CX-${p.id}`}>
                             Part #{p.slug || `CX-${p.id}`}
                           </Link>
                           <span className={`ws-moq-pill ${isMoqMet ? 'valid' : 'invalid'}`}>

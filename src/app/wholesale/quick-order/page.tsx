@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { ProductArt } from '@/components/ProductArt';
+import { getWholesaleProductPath } from '@/lib/product-url';
 import { formatINR } from '@/data/products';
 import type { Product } from '@/data/products';
 import { getWholesaleTiers } from '@/lib/storefront/wholesale-pricing';
@@ -662,11 +663,11 @@ export default function WholesaleQuickOrderPage() {
                     <tr key={p.id}>
                       <td>
                         <div className="ws-prod-cell">
-                          <Link href={`/wholesale/product/${p.id}`} className="ws-prod-art-thumb" title={`View ${p.n}`}>
+                          <Link href={getWholesaleProductPath(p)} className="ws-prod-art-thumb" title={`View ${p.n}`}>
                             <ProductArt product={p} />
                           </Link>
                           <div className="ws-prod-info">
-                            <Link href={`/wholesale/product/${p.id}`} className="ws-prod-name" title={`View ${p.n}`}>
+                            <Link href={getWholesaleProductPath(p)} className="ws-prod-name" title={`View ${p.n}`}>
                               {p.n}
                             </Link>
                             <div className="ws-prod-meta">
@@ -684,7 +685,7 @@ export default function WholesaleQuickOrderPage() {
                       </td>
 
                       <td>
-                        <Link href={`/wholesale/product/${p.id}`} className="ws-sku-badge" title={p.slug || `CX-${p.id}`}>
+                        <Link href={getWholesaleProductPath(p)} className="ws-sku-badge" title={p.slug || `CX-${p.id}`}>
                           {p.slug || `CX-${p.id}`}
                         </Link>
                       </td>
@@ -780,11 +781,11 @@ export default function WholesaleQuickOrderPage() {
                 <div key={p.id} className="ws-qo-card">
                   {/* Top: Thumbnail, Title & Badges in one compact group */}
                   <div className="ws-qo-top">
-                    <Link href={`/wholesale/product/${p.id}`} className="ws-qo-thumb" title={`View ${p.n}`}>
+                    <Link href={getWholesaleProductPath(p)} className="ws-qo-thumb" title={`View ${p.n}`}>
                       <ProductArt product={p} />
                     </Link>
                     <div className="ws-qo-info">
-                      <Link href={`/wholesale/product/${p.id}`} className="ws-qo-name" title={`View ${p.n}`}>
+                      <Link href={getWholesaleProductPath(p)} className="ws-qo-name" title={`View ${p.n}`}>
                         {p.n}
                       </Link>
                       <div className="ws-qo-badges">
@@ -796,7 +797,7 @@ export default function WholesaleQuickOrderPage() {
                         {typeof p.fitment === 'string' && p.fitment ? (
                           <span className="ws-fitment-badge">{p.fitment}</span>
                         ) : null}
-                        <Link href={`/wholesale/product/${p.id}`} className="ws-sku-badge" title={p.slug || `CX-${p.id}`}>
+                        <Link href={getWholesaleProductPath(p)} className="ws-sku-badge" title={p.slug || `CX-${p.id}`}>
                           {p.slug || `CX-${p.id}`}
                         </Link>
                         <span className="ws-moq-badge">MOQ: {moq}</span>
