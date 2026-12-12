@@ -158,6 +158,13 @@ export async function POST(request: Request) {
         );
       }
 
+      if (p.inStock === false) {
+        return NextResponse.json(
+          { error: `Item "${p.n}" is currently out of stock.` },
+          { status: 409 }
+        );
+      }
+
       if (p.isCustomProduct && typeof p.stockCount === 'number') {
         if (p.stockCount <= 0) {
           return NextResponse.json(

@@ -317,14 +317,34 @@ function asColors(value: unknown): ProductColor[] | undefined {
 function resolveCustomProductAvailability(
   row: EcommerceProductRow,
   committedQty: number,
+  factoryStock?: { onHand: number; isInactive: boolean } | null,
 ): { isCustomProduct: boolean; stockCount: number | null; inStock: boolean } {
-  if (row.itemMasterId) {
-    return { isCustomProduct: false, stockCount: null, inStock: true };
-  }
   const specs =
     row.specifications && typeof row.specifications === 'object' && !Array.isArray(row.specifications)
       ? (row.specifications as Record<string, unknown>)
       : null;
+
+  if (row.itemMasterId) {
+    if (factoryStock?.isInactive) {
+      return { isCustomProduct: false, stockCount: 0, inStock: false };
+    }
+    const enforceFactoryStock = specs?.enforceFactoryStock === true;
+    const available = factoryStock
+      ? Math.max(0, Math.floor(factoryStock.onHand) - Math.max(0, committedQty))
+      : null;
+    if (enforceFactoryStock && available !== null) {
+      return {
+        isCustomProduct: false,
+        stockCount: available,
+        inStock: available > 0,
+      };
+    }
+    return {
+      isCustomProduct: false,
+      stockCount: available !== null && available > 0 ? available : null,
+      inStock: true,
+    };
+  }
   const isCustom = Boolean(
     specs && (specs.isCustomProduct === true || (specs.isCustomProduct !== false && specs.manualStock !== undefined)),
   );
@@ -349,6 +369,7 @@ function mapProductRow(
   reviewAggregate?: { sum: number; count: number },
   customCommittedQty: number = 0,
   soldCount: number = 0,
+  factoryStock?: { onHand: number; isInactive: boolean } | null,
 ): Product | null {
   const id = asFiniteNumber(row.publicId) ?? 1;
   const name = asNonEmptyString(row.name) || 'CarXen Accessory';
@@ -584,7 +605,7 @@ function mapProductRow(
     wholesaleTier: isWholesale ? (wholesaleTier || 'tier1') : undefined,
     publishedAt: row.publishedAt ?? null,
     ...(soldCount > 0 ? { soldCount } : {}),
-    ...resolveCustomProductAvailability(row, customCommittedQty),
+    ...resolveCustomProductAvailability(row, customCommittedQty, factoryStock),
   };
 }
 
@@ -639,17 +660,27 @@ export async function getStorefrontProducts(options?: {
   const reviewAggregates = new Map<string, { sum: number; count: number }>();
   const customCommittedByProduct = new Map<string, number>();
   const soldCountByProduct = new Map<string, number>();
+  const factoryStockByItemId = new Map<string, { onHand: number; isInactive: boolean }>();
 
   if (rows.length > 0) {
-    // Reviews, orders, and custom reservations need the service key (RLS-protected).
+    // Reviews, orders, custom reservations, and ERP factory bin stock need the service key (RLS-protected).
     // Fetch them in a single parallel batch instead of sequential waterfalls.
     const adminSupabase = getSupabaseAdmin();
     const customProductIds = rows
       .filter((row) => resolveCustomProductAvailability(row, 0).isCustomProduct)
       .map((row) => row.id);
     const customProductIdSet = new Set(customProductIds);
+    const factoryItemIds = Array.from(
+      new Set(rows.map((r) => r.itemMasterId).filter((id): id is string => typeof id === 'string' && id.trim().length > 0)),
+    );
+    const trackedProductIds = Array.from(
+      new Set([
+        ...customProductIds,
+        ...rows.filter((r) => Boolean(r.itemMasterId)).map((r) => r.id),
+      ]),
+    );
 
-    const [{ data: reviewRows }, { data: validOrders }, reservationRes] = await Promise.all([
+    const [{ data: reviewRows }, { data: validOrders }, reservationRes, binBalanceRes, itemMasterRes] = await Promise.all([
       adminSupabase
         .from('ecommerce_reviews')
         .select('productId, rating')
@@ -662,15 +693,42 @@ export async function getStorefrontProducts(options?: {
         .eq('storeId', store.id)
         .neq('status', 'CANCELLED')
         .neq('status', 'REFUNDED'),
-      customProductIds.length > 0
+      trackedProductIds.length > 0
         ? adminSupabase
             .from('ecommerce_inventory_reservations')
             .select('productId, orderItemId, quantity')
             .eq('storeId', store.id)
             .eq('status', 'ACTIVE')
-            .in('productId', customProductIds)
+            .in('productId', trackedProductIds)
+        : Promise.resolve({ data: [] as any[] }),
+      factoryItemIds.length > 0
+        ? adminSupabase
+            .from('BinBalance')
+            .select('itemId, stockAvailable')
+            .in('itemId', factoryItemIds)
+        : Promise.resolve({ data: [] as any[] }),
+      factoryItemIds.length > 0
+        ? adminSupabase
+            .from('ItemMaster')
+            .select('id, status')
+            .in('id', factoryItemIds)
         : Promise.resolve({ data: [] as any[] }),
     ]);
+
+    for (const im of (itemMasterRes.data || []) as Array<{ id?: string; status?: string }>) {
+      if (!im.id) continue;
+      factoryStockByItemId.set(String(im.id), {
+        onHand: 0,
+        isInactive: String(im.status || 'ACTIVE').toUpperCase() !== 'ACTIVE',
+      });
+    }
+    for (const bal of (binBalanceRes.data || []) as Array<{ itemId?: string; stockAvailable?: number }>) {
+      if (!bal.itemId) continue;
+      const key = String(bal.itemId);
+      const existing = factoryStockByItemId.get(key) || { onHand: 0, isInactive: false };
+      existing.onHand += Math.max(0, Number(bal.stockAvailable) || 0);
+      factoryStockByItemId.set(key, existing);
+    }
 
     for (const review of reviewRows || []) {
       const key = String(review.productId);
@@ -741,6 +799,7 @@ export async function getStorefrontProducts(options?: {
         reviewAggregates.get(row.id),
         customCommittedByProduct.get(row.id) ?? 0,
         soldCountByProduct.get(row.id) ?? 0,
+        row.itemMasterId ? factoryStockByItemId.get(row.itemMasterId) ?? null : null,
       );
       if (!product) return null;
       const fitObj = row.fitment && typeof row.fitment === 'object' && !Array.isArray(row.fitment)

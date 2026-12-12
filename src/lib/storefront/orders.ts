@@ -535,6 +535,9 @@ export async function placeStorefrontOrder(
     }
     for (const [productId, requestedQty] of requestedByProduct.entries()) {
       const prod = resolveStorefrontProductById(products, productId);
+      if (prod?.inStock === false) {
+        throw new StorefrontOrderError(`"${prod.n}" is currently out of stock.`, 409, 'out_of_stock');
+      }
       if (prod?.isCustomProduct && typeof prod.stockCount === 'number') {
         if (prod.stockCount <= 0) {
           throw new StorefrontOrderError(`"${prod.n}" is currently out of stock.`, 409, 'out_of_stock');
