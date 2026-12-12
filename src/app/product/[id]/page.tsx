@@ -261,7 +261,20 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
     products,
     orders,
     getAuthHeaders,
+    storefrontConfig,
   } = useApp();
+
+  const b2cShipping = storefrontConfig?.shipping?.b2c;
+  const freeDeliveryThreshold =
+    typeof b2cShipping?.freeDeliveryThreshold === 'number' ? b2cShipping.freeDeliveryThreshold : 1499;
+  const expressAirEnabled = b2cShipping?.expressAirEnabled !== false;
+  const standardDaysLabel =
+    (typeof b2cShipping?.standardEstimatedDays === 'string' && b2cShipping.standardEstimatedDays.trim()) ||
+    '3–5 business days';
+  const expressDaysLabel =
+    (typeof b2cShipping?.expressEstimatedDays === 'string' && b2cShipping.expressEstimatedDays.trim()) ||
+    '1–2 business days';
+  const defaultDeliverySummary = `Delivery in ${standardDaysLabel}${expressAirEnabled ? ` · Express (${expressDaysLabel}) available` : ''}`;
 
   const activeCar = useMemo(() => {
     return car || null;
@@ -357,10 +370,10 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
   const [isFavPopping, setIsFavPopping] = useState(false);
 
   const [quantity, setQuantity] = useState(1);
-  const totalPrice = product.p * quantity;
 
   const [pincode, setPincode] = useState('');
-  const [deliveryMsg, setDeliveryMsg] = useState('Delivery in 2 — 4 business days · Express Shipping available');
+  const [pincodeMsg, setPincodeMsg] = useState<string | null>(null);
+  const deliveryMsg = pincodeMsg ?? defaultDeliverySummary;
   const [activeInfoTab, setActiveInfoTab] = useState<'specs' | 'install' | 'desc' | 'fitment'>('specs');
 
   // Sticky buy bar should only appear when the main in-page CTA buttons have scrolled out of view
@@ -522,6 +535,7 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
     effectiveOriginalPrice && effectiveOriginalPrice > effectivePrice
       ? Math.round((1 - effectivePrice / effectiveOriginalPrice) * 100)
       : 0;
+  const totalPrice = effectivePrice * quantity;
   const isOutOfStock =
     activeColorVariant?.inStock !== undefined
       ? !activeColorVariant.inStock
@@ -657,21 +671,13 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
   };
 
   const handleCheckPincode = () => {
-    if (/^[1-9]\d{5}$/.test(pincode.trim())) {
-      const d = new Date(Date.now() + 3 * 864e5);
-      setDeliveryMsg(
-        'Delivery by ' +
-          d.toLocaleDateString('en-IN', {
-            weekday: 'short',
-            day: 'numeric',
-            month: 'short',
-          }) +
-          ' to ' +
-          pincode +
-          ' (Express Delivery)'
+    const cleanPin = pincode.trim();
+    if (/^[1-9]\d{5}$/.test(cleanPin)) {
+      setPincodeMsg(
+        `Deliverable to ${cleanPin} · Standard: ${standardDaysLabel}${expressAirEnabled ? ` · Express: ${expressDaysLabel}` : ''}`
       );
     } else {
-      setDeliveryMsg('Enter a valid 6-digit postal code');
+      setPincodeMsg('Enter a valid 6-digit Indian postal code');
     }
   };
 
@@ -987,9 +993,9 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
               {/* Eyebrow & Live Verified Rating */}
               <div className="ps-buybox-top">
                 <div className="ps-category-eyebrow">
-                  <span>{product.c ? product.c.toUpperCase() : 'AUTOMOTIVE ESSENTIAL'}</span>
+                  <span>{(categoryLabel || 'Automotive Essential').toUpperCase()}</span>
                   <span>•</span>
-                  <span>{product.s ? `CARXEN ${product.s.toUpperCase()}` : 'CARXEN'}</span>
+                  <span>{product.s ? product.s.toUpperCase() : 'CARXEN'}</span>
                 </div>
                 <div className="ps-rating-score-row">
                   {reviews.length > 0 ? (
@@ -1047,7 +1053,9 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
                 </div>
               </div>
               <div className="ps-tax-shipping-sub">
-                Inclusive of all taxes · Free express shipping over ₹1,499
+                Inclusive of all taxes
+                {freeDeliveryThreshold > 0 ? ` · Free standard shipping over ${formatINR(freeDeliveryThreshold)}` : ''}
+                {expressAirEnabled ? ' · Express available' : ''}
               </div>
               {product.isCustomProduct && maxCustomQty !== null && (isOutOfStock || maxCustomQty <= 5) && (
                 <div
@@ -1193,22 +1201,28 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
                   <span>{deliveryMsg}</span>
                 </div>
                 <div className="ps-pincode-inline-form">
-                  <Input
+                  <input
                     type="text"
+                    inputMode="numeric"
                     maxLength={6}
-                    placeholder="Pincode"
+                    placeholder="Enter Pincode"
                     value={pincode}
-                    onChange={(e) => setPincode(e.target.value)}
-                    style={{ height: '32px', width: '90px', fontSize: '12px', padding: '0 8px', borderRadius: '8px' }}
+                    onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleCheckPincode();
+                      }
+                    }}
+                    className="ps-pincode-input"
                   />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    style={{ height: '32px', fontSize: '12px', padding: '0 10px', borderRadius: '8px' }}
+                  <button
+                    type="button"
                     onClick={handleCheckPincode}
+                    className="ps-pincode-check-btn"
                   >
                     Check
-                  </Button>
+                  </button>
                 </div>
               </div>
             </div>
@@ -1263,11 +1277,11 @@ function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Produ
                 )}
                 <div className="ps-card-assurance-item">
                   <Truck size={14} style={{ color: 'var(--red, #e2231a)' }} />
-                  <span>2–4 Day Dispatch</span>
+                  <span>{standardDaysLabel}</span>
                 </div>
                 <div className="ps-card-assurance-item">
                   <CheckCircle2 size={14} style={{ color: '#0284c7' }} />
-                  <span>100% Genuine Fit</span>
+                  <span>{custom ? 'Custom Vehicle Fit' : 'Universal Fit'}</span>
                 </div>
               </div>
             </div>

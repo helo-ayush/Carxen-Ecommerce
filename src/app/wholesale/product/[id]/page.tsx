@@ -218,7 +218,36 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
     addToWholesaleBasket,
     updateWholesaleBasketQty,
     showToast,
+    storefrontConfig,
   } = useApp();
+
+  const b2bLogistics = storefrontConfig?.shipping?.b2b;
+  const b2bEstimatedDays =
+    (typeof b2bLogistics?.estimatedDays === 'string' && b2bLogistics.estimatedDays.trim()) ||
+    '3–5 business days';
+  const b2bMode = b2bLogistics?.mode || 'free_factory';
+  const b2bFlatFreight = typeof b2bLogistics?.flatFreightFee === 'number' ? b2bLogistics.flatFreightFee : 499;
+  const b2bFreeThreshold = typeof b2bLogistics?.freeFreightThreshold === 'number' ? b2bLogistics.freeFreightThreshold : 15000;
+  const b2bFreightSummary =
+    b2bMode === 'free_factory'
+      ? 'Free Factory Logistics'
+      : b2bMode === 'flat_freight'
+        ? b2bFreeThreshold > 0
+          ? `Flat ${formatINR(b2bFlatFreight)} · Free over ${formatINR(b2bFreeThreshold)}`
+          : `Flat Freight ${formatINR(b2bFlatFreight)}`
+        : 'To-Pay Commercial Transport';
+  const b2bWarrantyLabel = (Array.isArray(product.sp) ? product.sp : []).find(([k]) =>
+    /^warranty$/i.test(String(k).trim())
+  )?.[1];
+  const b2bMaterialLabel = (Array.isArray(product.sp) ? product.sp : []).find(([k]) =>
+    /^(material|fabric|surface|build|composition|finish)$/i.test(String(k).trim())
+  )?.[1];
+  const b2bGstPercent =
+    typeof product.wholesaleTaxRate === 'number' && product.wholesaleTaxRate >= 0
+      ? product.wholesaleTaxRate
+      : typeof product.taxRate === 'number' && product.taxRate >= 0
+        ? product.taxRate
+        : 18;
 
   const [selectedColorIdx, setSelectedColorIdx] = useState<number>(initialColorIdx);
   const activeColorVariant = product.colors?.[selectedColorIdx];
@@ -657,19 +686,23 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
             </div>
           </div>
 
-          {/* Vehicle Compatibility & OEM Verification Card */}
+          {/* Vehicle Compatibility & Verification Card */}
           <div className="ws-pdp-fitment-assurance-card">
             <div className="ws-pdp-assurance-header">
               <div className="ws-assurance-icon-wrap">
                 <ShieldCheck size={18} />
               </div>
               <div>
-                <h4>Precision Vehicle Fitment Verified</h4>
-                <p>Designed to OEM specifications with laser-measured precision</p>
+                <h4>{fitmentData.kind === 'vehicle' ? 'Vehicle Fitment Verified' : 'Universal Fitment'}</h4>
+                <p>
+                  {fitmentData.kind === 'vehicle'
+                    ? `Matched to ${fitmentLabel}`
+                    : 'Compatible across standard passenger vehicles'}
+                </p>
               </div>
             </div>
             <div className="ws-fitment-tag-display">
-              <span className="ws-fitment-key">Verified Fitment:</span>
+              <span className="ws-fitment-key">Fitment:</span>
               <strong className="ws-fitment-val">{fitmentLabel}</strong>
             </div>
           </div>
@@ -681,8 +714,8 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
                 <FileText size={17} />
               </div>
               <div>
-                <h4>B2B Engineering & Packaging Specs</h4>
-                <p>Commercial factory grade compliance & warehouse stock specs</p>
+                <h4>B2B Product &amp; Packaging Specs</h4>
+                <p>Commercial tax, fitment &amp; warehouse packaging details</p>
               </div>
             </div>
 
@@ -690,16 +723,22 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
               <div className="ws-spec-summary-item">
                 <div className="ws-spec-summary-label">
                   <FileText size={13} style={{ color: '#2563eb' }} />
-                  <span>HSN & Tax Code</span>
+                  <span>GST &amp; ITC</span>
                 </div>
-                <strong className="ws-spec-summary-val">87082900 · 18% ITC</strong>
+                <strong className="ws-spec-summary-val">
+                  {b2bGstPercent > 0 ? `${b2bGstPercent}% GST · Eligible for ITC` : '0% GST (Exempt)'}
+                </strong>
               </div>
               <div className="ws-spec-summary-item">
                 <div className="ws-spec-summary-label">
                   <Wrench size={13} style={{ color: '#e2231a' }} />
-                  <span>Bay Installation</span>
+                  <span>Installation</span>
                 </div>
-                <strong className="ws-spec-summary-val">15–25 Mins (Fast DIY)</strong>
+                <strong className="ws-spec-summary-val">
+                  {installationDetails.time && installationDetails.difficulty
+                    ? `${installationDetails.time} (${installationDetails.difficulty})`
+                    : installationDetails.time || installationDetails.difficulty || 'Standard Fitment'}
+                </strong>
               </div>
               <div className="ws-spec-summary-item">
                 <div className="ws-spec-summary-label">
@@ -709,38 +748,43 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
                 <strong className="ws-spec-summary-val">
                   {product.unitsPerMasterCarton
                     ? `${product.unitsPerMasterCarton} pcs / Carton`
-                    : (product.b2bMoq ? `${product.b2bMoq} Sets Export Pack` : 'Standard Shipper')}
+                    : (product.b2bMoq ? `${product.b2bMoq} Units MOQ` : 'Standard Shipper')}
                   {product.masterCartonWeightKg ? ` (${product.masterCartonWeightKg} kg)` : ''}
                 </strong>
               </div>
               <div className="ws-spec-summary-item">
                 <div className="ws-spec-summary-label">
                   <ShieldCheck size={13} style={{ color: '#059669' }} />
-                  <span>Tolerance Deviation</span>
+                  <span>{b2bWarrantyLabel ? 'Warranty' : b2bMaterialLabel ? 'Material' : product.s ? 'Series' : 'Brand'}</span>
                 </div>
-                <strong className="ws-spec-summary-val">&lt; 0.5 mm 3D Laser CAD</strong>
+                <strong className="ws-spec-summary-val">
+                  {b2bWarrantyLabel || b2bMaterialLabel || product.s || 'CarXen'}
+                </strong>
               </div>
             </div>
 
-            {/* Editorial Description */}
-            <p className="ws-specs-summary-desc">
-              {(product.d ? product.d.replace(/Full of Corona Virus/gi, '').replace(/\s+/g, ' ').trim() : '') ||
-                'Precision-engineered with laser-measured contours, automotive climate-adaptive memory upholstery, and factory twist-lock anchors for seamless dealership installation.'}
-            </p>
+            {/* Editorial Description (only shown when product has a real description) */}
+            {product.d && product.d.replace(/Full of Corona Virus/gi, '').replace(/\s+/g, ' ').trim() && (
+              <p className="ws-specs-summary-desc">
+                {product.d.replace(/Full of Corona Virus/gi, '').replace(/\s+/g, ' ').trim()}
+              </p>
+            )}
 
             {/* Dealer Assurance Strip */}
             <div className="ws-pdp-card-assurance-strip">
-              <div className="ws-card-assurance-item">
-                <ShieldCheck size={14} style={{ color: '#059669' }} />
-                <span>2-Yr Commercial Warranty</span>
-              </div>
+              {b2bWarrantyLabel ? (
+                <div className="ws-card-assurance-item">
+                  <ShieldCheck size={14} style={{ color: '#059669' }} />
+                  <span>{b2bWarrantyLabel} Warranty</span>
+                </div>
+              ) : null}
               <div className="ws-card-assurance-item">
                 <Truck size={14} style={{ color: '#e2231a' }} />
-                <span>24–48h Factory Dispatch</span>
+                <span>{b2bEstimatedDays}</span>
               </div>
               <div className="ws-card-assurance-item">
                 <CheckCircle2 size={14} style={{ color: '#2563eb' }} />
-                <span>Razorpay &amp; COD Available</span>
+                <span>{b2bFreightSummary}</span>
               </div>
             </div>
           </div>
@@ -783,7 +827,9 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
               </div>
 
               <div className="ws-pdp-tax-note">
-                Commercial invoicing with 18% GST Input Tax Credit (ITC) · Online Payment &amp; COD
+                {b2bGstPercent > 0
+                  ? `Commercial invoicing with ${b2bGstPercent}% GST Input Tax Credit (ITC) · Online Payment & COD`
+                  : 'Commercial invoicing · GST Exempt (0%) · Online Payment & COD'}
               </div>
             </div>
 
@@ -969,17 +1015,19 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
               <div className="ws-pdp-perk-item">
                 <Truck size={16} />
                 <div>
-                  <strong>Priority Dispatch</strong>
-                  <span>24–48 Hours Factory Freight</span>
+                  <strong>Factory Freight</strong>
+                  <span>{b2bEstimatedDays} · {b2bFreightSummary}</span>
                 </div>
               </div>
-              <div className="ws-pdp-perk-item">
-                <ShieldCheck size={16} />
-                <div>
-                  <strong>2-Year Commercial Warranty</strong>
-                  <span>Full factory replacement guarantee</span>
+              {b2bWarrantyLabel ? (
+                <div className="ws-pdp-perk-item">
+                  <ShieldCheck size={16} />
+                  <div>
+                    <strong>{b2bWarrantyLabel} Warranty</strong>
+                    <span>Manufacturer warranty recorded on this SKU</span>
+                  </div>
                 </div>
-              </div>
+              ) : null}
               <div className="ws-pdp-perk-item">
                 <FileText size={16} />
                 <div>
@@ -1066,7 +1114,9 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
                 ) : (
                   <div className="ws-spec-item">
                     <span className="ws-spec-key">Applicable GST Rate</span>
-                    <span className="ws-spec-val">18% (100% Eligible for B2B ITC)</span>
+                    <span className="ws-spec-val">
+                      {b2bGstPercent > 0 ? `${b2bGstPercent}% (100% Eligible for B2B ITC)` : '0% (GST Exempt)'}
+                    </span>
                   </div>
                 )}
                 {product.unitDimensions && (
@@ -1107,7 +1157,10 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
                     lower === 'package dimensions' ||
                     lower === 'product dimensions (unit)' ||
                     lower === 'inner box dimensions' ||
-                    lower === 'master carton dimensions'
+                    lower === 'master carton dimensions' ||
+                    lower === 'hsn' ||
+                    lower === 'hsn code' ||
+                    lower === 'hsn/sac'
                   ) return null;
                   return (
                     <div key={idx} className="ws-spec-item">
@@ -1135,8 +1188,8 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
           {/* TAB 2: VEHICLE COMPATIBILITY MATRIX (Direct from Veda fitment) */}
           {activeTab === 'fitment' && (
             <div className="ws-fitment-tab-content">
-              <h3>OEM Multi-Vehicle Fitment Matrix</h3>
-              <p>Laser scanned contour verification and model compatibility recorded in Veda.</p>
+              <h3>Vehicle Fitment Matrix</h3>
+              <p>Vehicle compatibility and fitment classification recorded for this SKU.</p>
 
               <div className="ws-fitment-matrix-box">
                 <div className="ws-fitment-pill-large">
@@ -1180,19 +1233,19 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
                 <div className="ws-fitment-check-grid">
                   <div className="ws-fitment-check-item">
                     <CheckCircle2 size={16} color="#059669" />
-                    <span>{product.customFit !== false ? 'Laser scanned OEM contour pattern' : 'Universal stretch-to-fit geometry'}</span>
+                    <span>{product.customFit !== false ? 'Vehicle-specific custom fitment' : 'Universal automotive compatibility'}</span>
                   </div>
                   <div className="ws-fitment-check-item">
                     <CheckCircle2 size={16} color="#059669" />
-                    <span>Non-destructive installation — zero vehicle drilling required</span>
+                    <span>Direct installation — no vehicle modification required</span>
                   </div>
                   <div className="ws-fitment-check-item">
                     <CheckCircle2 size={16} color="#059669" />
-                    <span>Tested for cabin safety &amp; seat movement clearance</span>
+                    <span>Factory quality-checked for commercial dealership supply</span>
                   </div>
                   <div className="ws-fitment-check-item">
                     <CheckCircle2 size={16} color="#059669" />
-                    <span>Dealership PDI &amp; accessory bay verified</span>
+                    <span>B2B bulk order &amp; stockroom ready</span>
                   </div>
                 </div>
               </div>
@@ -1277,10 +1330,9 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
                     </ul>
                   ) : (
                     <ul>
-                      <li>1 × Complete {product.n} Set</li>
-                      <li>Retail packaging sleeve with barcode SKU identifier ({product.slug || `CX-${product.id}`})</li>
-                      <li>Illustrated installation and maintenance instruction sheet</li>
-                      <li>CarXen commercial warranty registration card</li>
+                      <li>1 × {product.n}</li>
+                      <li>SKU Identifier: <strong>{product.slug || `CX-${product.id}`}</strong></li>
+                      {b2bWarrantyLabel && <li>Warranty: <strong>{b2bWarrantyLabel}</strong></li>}
                     </ul>
                   )}
                 </div>
@@ -1320,9 +1372,6 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
                         Inner Box Multiples Enforced: Wholesale orders must be in multiples of {product.unitsPerInnerBox || product.b2bMoq || 5} units.
                       </li>
                     )}
-                    <li>Heavy-duty corrugated outer shipper sealed for surface &amp; express freight</li>
-                    <li>Master outer shipper packed in batch multiples of <strong>{product.unitsPerMasterCarton || product.b2bMoq || 5} sets</strong></li>
-                    <li>Dual-sided barcode &amp; part number labels for stockroom racking &amp; scanning</li>
                   </ul>
                 </div>
               </div>
@@ -1344,17 +1393,21 @@ function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { produ
                 <div className="ws-term-card">
                   <div className="ws-term-icon"><Truck size={18} /></div>
                   <h4>Freight &amp; Direct Logistics</h4>
-                  <p>Dispatched directly from CarXen Kashmere Gate Hub / Delhi fulfillment warehouse via express road freight. Real-time docket tracking shared upon dispatch.</p>
+                  <p>Estimated transit: {b2bEstimatedDays}. Commercial freight terms: {b2bFreightSummary}. Real-time docket tracking shared upon dispatch.</p>
                 </div>
                 <div className="ws-term-card">
                   <div className="ws-term-icon"><Percent size={18} /></div>
                   <h4>GST ITC Invoicing</h4>
-                  <p>Formal Tax Invoice with 18% GST and your business GSTIN issued upon vehicle handover, ensuring complete Input Tax Credit compliance.</p>
+                  <p>Formal Tax Invoice with {b2bGstPercent}% GST (applicable slab) and your business GSTIN issued on prepaid orders for full Input Tax Credit compliance.</p>
                 </div>
                 <div className="ws-term-card">
                   <div className="ws-term-icon"><Shield size={18} /></div>
-                  <h4>Warranty &amp; Damage Replacement</h4>
-                  <p>Comprehensive commercial warranty against material defects, seam unraveling, and contour warping. Instant replacement on transit damage.</p>
+                  <h4>Warranty &amp; Transit Support</h4>
+                  <p>
+                    {b2bWarrantyLabel
+                      ? `${b2bWarrantyLabel} against manufacturing defects. Replacement supported for verified transit damage.`
+                      : 'Factory quality-checked before dispatch with replacement support for verified transit damage.'}
+                  </p>
                 </div>
               </div>
             </div>
