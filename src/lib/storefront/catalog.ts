@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { unstable_cache } from 'next/cache';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { normalizeHostedImageUrl } from '@/lib/image-url';
 import type {
   Product,
   ProductArtKey,
@@ -189,7 +190,7 @@ function isImageUrl(value: unknown): string | undefined {
       trimmed.startsWith('/') ||
       trimmed.startsWith('data:image')
     ) {
-      return trimmed;
+      return normalizeHostedImageUrl(trimmed);
     }
   }
   return undefined;
@@ -298,7 +299,9 @@ function asColors(value: unknown): ProductColor[] | undefined {
       const hex = asNonEmptyString(option.hex ?? option.color);
       const filter = asNonEmptyString(option.filter ?? option.cssFilter);
       const images = Array.isArray(option.images)
-        ? (option.images as unknown[]).map(String).filter((img) => img.trim().length > 0)
+        ? (option.images as unknown[])
+            .map((img) => normalizeHostedImageUrl(String(img)))
+            .filter((img) => img.length > 0)
         : undefined;
       if (name && hex) {
         colors.push({
@@ -384,7 +387,9 @@ function mapProductRow(
     : 0;
   const artKey = asArtKey(row.artKey, category);
   const rawImages = Array.isArray(row.images)
-    ? (row.images as unknown[]).filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    ? (row.images as unknown[])
+        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        .map((v) => normalizeHostedImageUrl(v))
     : [];
   const imageUrl = rawImages[0] || isImageUrl(row.artKey);
   const images = rawImages.length > 0 ? rawImages : (imageUrl ? [imageUrl] : []);
