@@ -85,7 +85,23 @@ export default function ProductDetailPage() {
   const id = Number(params?.id);
   const { products, catalogStatus, catalogError, retryCatalog } = useApp();
 
-  const product = useMemo(() => products.find((p) => p.id === id), [id, products]);
+  const resolved = useMemo(() => {
+    for (const p of products) {
+      if (p.id === id) {
+        return { product: p, initialColorIdx: 0 };
+      }
+      if (Array.isArray(p.colors) && p.colors.length > 0) {
+        const matchIdx = p.colors.findIndex((c) => Number(c.variantId) === id);
+        if (matchIdx >= 0) {
+          return { product: p, initialColorIdx: matchIdx };
+        }
+      }
+    }
+    return null;
+  }, [id, products]);
+
+  const product = resolved?.product;
+  const initialColorIdx = resolved?.initialColorIdx ?? 0;
 
   if (!product) {
     return (
@@ -116,7 +132,7 @@ export default function ProductDetailPage() {
     );
   }
 
-  return <ProductDetailContent key={product.id} product={product} />;
+  return <ProductDetailContent key={`${product.id}-${initialColorIdx}`} product={product} initialColorIdx={initialColorIdx} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -187,11 +203,11 @@ function getEnrichedSpecifications(product: Product) {
   return Array.from(existingSpecs.entries());
 }
 
-function getFeatureHighlights(product: Product, activeCar: { b: string; m: string; y: string; f: string }) {
+function getFeatureHighlights(product: Product, activeCar: { b: string; m: string; y: string; f: string } | null) {
   const custom = product.customFit !== false;
   const fitment = readFitment(product);
   const builtFor = fitment.kind === 'vehicle' ? fitment.label : null;
-  const fitsMyCar = fitsVehicle(product, activeCar);
+  const fitsMyCar = activeCar ? fitsVehicle(product, activeCar) : false;
 
   const specs = new Map<string, string>();
   for (const [key, value] of Array.isArray(product.sp) ? product.sp : []) {
@@ -201,12 +217,14 @@ function getFeatureHighlights(product: Product, activeCar: { b: string; m: strin
   const highlights: { title: string; desc: string; icon: string }[] = [
     {
       title: custom
-        ? fitsMyCar
+        ? fitsMyCar && activeCar
           ? `Made For Your ${activeCar.m}`
           : `Made For ${builtFor ?? 'A Specific Vehicle'}`
         : 'Universal Multi-Vehicle Fitment',
       desc: custom
-        ? `Vehicle fitment recorded for this item: ${builtFor ?? `${activeCar.b} ${activeCar.m}`}.`
+        ? builtFor
+          ? `Vehicle fitment recorded for this item: ${builtFor}.`
+          : 'Custom-tailored fitment — verify your vehicle before ordering.'
         : 'Fits most passenger cars, sedans and SUVs.',
       icon: 'laser',
     },
@@ -230,7 +248,7 @@ function getFeatureHighlights(product: Product, activeCar: { b: string; m: strin
   return highlights;
 }
 
-function ProductDetailContent({ product }: { product: Product }) {
+function ProductDetailContent({ product, initialColorIdx = 0 }: { product: Product; initialColorIdx?: number }) {
   const router = useRouter();
   const {
     user,
@@ -246,7 +264,7 @@ function ProductDetailContent({ product }: { product: Product }) {
   } = useApp();
 
   const activeCar = useMemo(() => {
-    return car || { b: 'Hyundai', m: 'Creta', y: '2024', f: 'Petrol' };
+    return car || null;
   }, [car]);
 
   // Genuine product images
@@ -269,7 +287,7 @@ function ProductDetailContent({ product }: { product: Product }) {
     const tints =
       product.tintOptions && product.tintOptions.length > 0
         ? product.tintOptions
-        : TINT_OPTIONS;
+        : [];
     return tints.map((t) => ({
       name: t[0],
       filter: t[1],
@@ -278,8 +296,8 @@ function ProductDetailContent({ product }: { product: Product }) {
     }));
   }, [product]);
 
-  // Default color index is 0 ('none') so image matches product listing card exactly!
-  const [selectedColorIdx, setSelectedColorIdx] = useState(0);
+  // Default color index matches either the lead variant (0) or the clicked colour variantId
+  const [selectedColorIdx, setSelectedColorIdx] = useState(initialColorIdx);
   const activeColor = colorOptions[selectedColorIdx] || colorOptions[0];
 
   // Automatically reset active gallery angle to primary when user changes color choice
@@ -482,9 +500,9 @@ function ProductDetailContent({ product }: { product: Product }) {
   // car alone — a Fortuner cover must not promise a Creta fit.
   const productFitment = readFitment(product);
   const builtFor = productFitment.kind === 'vehicle' ? productFitment.label : null;
-  const fitsMyCar = fitsVehicle(product, activeCar);
-  const myCarLabel = `${activeCar.b} ${activeCar.m}`.replace(/\s+/g, ' ').trim();
-  const fitTargetLabel = builtFor ?? myCarLabel;
+  const fitsMyCar = activeCar ? fitsVehicle(product, activeCar) : false;
+  const myCarLabel = activeCar ? `${activeCar.b} ${activeCar.m}`.replace(/\s+/g, ' ').trim() : '';
+  const fitTargetLabel = builtFor ?? (myCarLabel || 'your vehicle');
 
   const activeColorVariant = product.colors?.[selectedColorIdx];
   const effectiveVariantId = activeColorVariant?.variantId ?? product.id;
@@ -995,10 +1013,12 @@ function ProductDetailContent({ product }: { product: Product }) {
                   <span>
                     {!custom
                       ? 'Universal Precision Fit'
-                      : fitsMyCar
+                      : fitsMyCar && activeCar
                       ? `Guaranteed Fit: ${activeCar.m}`
                       : builtFor
-                      ? `Made for ${builtFor} — not your ${myCarLabel}`
+                      ? myCarLabel
+                        ? `Made for ${builtFor} — not your ${myCarLabel}`
+                        : `Made for ${builtFor}`
                       : 'Custom fit — confirm your vehicle before ordering'}
                   </span>
                 </div>
@@ -1436,9 +1456,11 @@ function ProductDetailContent({ product }: { product: Product }) {
                       </div>
                       <div className="ps-fitment-car-sub">
                         {custom
-                          ? fitsMyCar
+                          ? fitsMyCar && activeCar
                             ? `Configured for ${activeCar.y} ${activeCar.b} ${activeCar.m} (${activeCar.f})`
-                            : `Cut for ${builtFor ?? 'a specific vehicle'} — not your ${myCarLabel}`
+                            : myCarLabel
+                              ? `Cut for ${builtFor ?? 'a specific vehicle'} — not your ${myCarLabel}`
+                              : `Cut for ${builtFor ?? 'a specific vehicle'}`
                           : 'Fits most passenger cars, sedans and SUVs'}
                       </div>
                     </div>

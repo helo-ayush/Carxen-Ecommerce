@@ -34,7 +34,7 @@ export default function WishlistPage() {
     showToast,
   } = useApp();
 
-  const activeCar = car || { b: 'Hyundai', m: 'Creta', y: '2024', f: 'Petrol' };
+  const activeCar = car || null;
   const favProducts = useMemo(() => {
     return products.filter((p) => fav.includes(p.id));
   }, [products, fav]);
@@ -91,7 +91,11 @@ export default function WishlistPage() {
                 </span>
               </div>
               <p className="wl-subtitle">
-                Precision components curated for your <strong>{activeCar.y} {activeCar.b} {activeCar.m}</strong>. Ready for your build whenever you are.
+                {activeCar ? (
+                  <>Precision components curated for your <strong>{activeCar.y} {activeCar.b} {activeCar.m}</strong>. Ready for your build whenever you are.</>
+                ) : (
+                  <>Your saved precision automotive components, ready whenever you are.</>
+                )}
               </p>
             </div>
 
@@ -137,13 +141,28 @@ export default function WishlistPage() {
                   <div>
                     <div className="wl-fitment-title">
                       <span className="wl-green-dot" />
-                      <span>Fitment verified for {activeCar.y} {activeCar.b} {activeCar.m}</span>
+                      <span>
+                        {activeCar
+                          ? `Fitment verified for ${activeCar.y} ${activeCar.b} ${activeCar.m}`
+                          : 'Saved Garage Wishlist'}
+                      </span>
                     </div>
                     <div className="wl-fitment-desc">
-                      All saved products match your active vehicle specification ·{' '}
-                      <Link href="/account?tab=garage">
-                        Change vehicle
-                      </Link>
+                      {activeCar ? (
+                        <>
+                          All saved products match your active vehicle specification ·{' '}
+                          <Link href="/account?tab=garage">
+                            Change vehicle
+                          </Link>
+                        </>
+                      ) : (
+                        <>
+                          Add your vehicle in Garage to check exact fitment ·{' '}
+                          <Link href="/account?tab=garage">
+                            Select vehicle
+                          </Link>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -184,7 +203,11 @@ export default function WishlistPage() {
                   Your Wishlist is Empty
                 </h2>
                 <p className="wl-empty-text">
-                  You haven&apos;t saved any parts for your <strong>{activeCar.y} {activeCar.b} {activeCar.m}</strong> yet. Tap the heart on any component to keep it here for your build.
+                  {activeCar ? (
+                    <>You haven&apos;t saved any parts for your <strong>{activeCar.y} {activeCar.b} {activeCar.m}</strong> yet. Tap the heart on any component to keep it here for your build.</>
+                  ) : (
+                    <>You haven&apos;t saved any parts yet. Tap the heart on any component to keep it here for your build.</>
+                  )}
                 </p>
                 <div className="wl-empty-actions">
                   <Link href="/shop" className="wl-btn-primary">
@@ -207,7 +230,7 @@ export default function WishlistPage() {
                         Recommended Upgrades
                       </div>
                       <h3 className="wl-recom-title">
-                        Trending Parts for your {activeCar.m}
+                        {activeCar ? `Trending Parts for your ${activeCar.m}` : 'Trending Parts'}
                       </h3>
                     </div>
                     <Link href="/shop" className="wl-recom-link">

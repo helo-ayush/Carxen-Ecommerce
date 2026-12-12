@@ -318,7 +318,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const refreshCoupons = useCallback(async () => {
     try {
-      const res = await fetch('/api/storefront/coupons', { cache: 'no-store' });
+      const headers: Record<string, string> = { Accept: 'application/json' };
+      try {
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token || localStorage.getItem('cx_auth_token');
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+        }
+      } catch {}
+
+      const res = await fetch('/api/storefront/coupons', {
+        headers,
+        credentials: 'include',
+        cache: 'no-store',
+      });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.coupons)) {
@@ -332,7 +345,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     void refreshCoupons();
-  }, [refreshCoupons]);
+  }, [refreshCoupons, user?.id, isWholesaleApproved]);
 
   const hasLoadedCatalogRef = useRef(false);
   const lastWholesaleModeRef = useRef(false);
@@ -564,16 +577,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setUser(constructUserFromSession(data.session.user));
             void fetchCustomerBackendProfile(data.session.access_token, data.session.user);
           } else {
-            // Check for locally persisted active user session
+            // Check for locally persisted direct-DB session (requires an active auth token)
             try {
               const cachedProfile = localStorage.getItem('cx_user_profile');
               const cachedToken = localStorage.getItem('cx_auth_token');
 
-              if (cachedProfile) {
+              if (cachedToken && cachedProfile) {
                 const parsed = JSON.parse(cachedProfile);
                 setUser(parsed);
-                void fetchCustomerBackendProfile(cachedToken || undefined, parsed);
+                void fetchCustomerBackendProfile(cachedToken, parsed);
               } else {
+                if (cachedProfile && !cachedToken) {
+                  localStorage.removeItem('cx_user_profile');
+                }
                 setUser(null);
               }
             } catch {
@@ -588,11 +604,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           try {
             const cachedProfile = localStorage.getItem('cx_user_profile');
             const cachedToken = localStorage.getItem('cx_auth_token');
-            if (cachedProfile) {
+            if (cachedToken && cachedProfile) {
               const parsed = JSON.parse(cachedProfile);
               setUser(parsed);
-              void fetchCustomerBackendProfile(cachedToken || undefined, parsed);
+              void fetchCustomerBackendProfile(cachedToken, parsed);
             } else {
+              if (cachedProfile && !cachedToken) {
+                localStorage.removeItem('cx_user_profile');
+              }
               setUser(null);
             }
           } catch {
@@ -611,10 +630,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setUser(constructUserFromSession(session.user));
           void fetchCustomerBackendProfile(session.access_token, session.user);
         } else if (event === 'SIGNED_OUT') {
-          // Do not log out if user is signed in with a direct DB session
+          // Do not log out if user is signed in with a direct DB session token
           let hasDirectSession = false;
           try {
-            hasDirectSession = Boolean(localStorage.getItem('cx_auth_token') || localStorage.getItem('cx_user_profile'));
+            hasDirectSession = Boolean(localStorage.getItem('cx_auth_token'));
           } catch {}
 
           if (!hasDirectSession) {
@@ -1549,24 +1568,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, []);
 
+  // Valid IDs include both lead product IDs and sibling colour variantIds
+  const validProductIdSet = useMemo(() => {
+    const ids = new Set<number>();
+    for (const p of products) {
+      ids.add(p.id);
+      if (Array.isArray(p.colors)) {
+        for (const c of p.colors) {
+          if (typeof c.variantId === 'number' && Number.isFinite(c.variantId)) {
+            ids.add(c.variantId);
+          }
+        }
+      }
+    }
+    return ids;
+  }, [products]);
+
   const wholesaleBasketCount = useMemo(() => {
     if (products.length === 0) return 0;
     return Object.entries(wholesaleBasket).reduce((sum, [idStr, q]) => {
       if (q <= 0) return sum;
-      if (!products.some((p) => p.id === Number(idStr))) {
+      if (!validProductIdSet.has(Number(idStr))) {
         return sum;
       }
       return sum + q;
     }, 0);
-  }, [wholesaleBasket, products]);
+  }, [wholesaleBasket, products.length, validProductIdSet]);
 
   const wholesaleBasketSkuCount = useMemo(() => {
     if (products.length === 0) return 0;
     return Object.entries(wholesaleBasket).filter(([idStr, q]) => {
       if (q <= 0) return false;
-      return products.some((p) => p.id === Number(idStr));
+      return validProductIdSet.has(Number(idStr));
     }).length;
-  }, [wholesaleBasket, products]);
+  }, [wholesaleBasket, products.length, validProductIdSet]);
 
   // Prune orphaned items from wholesale basket once catalog is loaded
   useEffect(() => {
@@ -1576,7 +1611,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const cleaned: Record<number, number> = {};
         for (const [idStr, qty] of Object.entries(prev)) {
           const numId = Number(idStr);
-          if (qty > 0 && products.some((p) => p.id === numId)) {
+          if (qty > 0 && validProductIdSet.has(numId)) {
             cleaned[numId] = qty;
           } else {
             changed = true;
@@ -1675,17 +1710,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (catalogStatus === 'loading') return 0;
     return Object.entries(cart).reduce((sum, [idStr, q]) => {
       if (q <= 0) return sum;
-      if (!products.some((p) => p.id === Number(idStr))) {
+      if (!validProductIdSet.has(Number(idStr))) {
         return sum;
       }
       return sum + q;
     }, 0);
-  }, [cart, products, catalogStatus]);
+  }, [cart, validProductIdSet, catalogStatus]);
 
   // Automatically prune stale/orphaned cart & wishlist IDs from localStorage once catalog finishes loading
   useEffect(() => {
     if (!isLoaded || catalogStatus === 'loading' || catalogStatus === 'error') return;
-    const validIds = new Set(products.map((p) => p.id));
+    const validIds = validProductIdSet;
 
     setCart((prev) => {
       const next: Record<number, number> = {};

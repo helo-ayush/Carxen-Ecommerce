@@ -124,6 +124,9 @@ export interface Product {
   wholesaleTier3Qty?: number | null;
   wholesaleTier3Discount?: number | null;
   discountLimitQty?: number | null;
+  taxCategory?: string | null;
+  taxRate?: number;
+  wholesaleTaxRate?: number;
   taxBreakdown?: {
     gstPercent: number;
     basePriceExGst: number;

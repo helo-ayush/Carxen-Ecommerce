@@ -287,8 +287,7 @@ export function getAvailableCouponsForBuyer(
     // Public coupons
     if (
       coupon.audience === 'All customers' ||
-      coupon.audience === 'New customers' ||
-      coupon.audience === 'Repeat buyers'
+      coupon.audience === 'New customers'
     ) {
       return true;
     }

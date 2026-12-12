@@ -13,7 +13,7 @@ import { getAuthenticatedCustomer, resolveStoreMeta } from '@/lib/server/custome
 import { sanitizeOrderFreeText } from '@/lib/server/validation';
 import { resolveIdempotentPaymentOrder, rollbackFailedPaidOrder } from '@/lib/server/payment-idempotency';
 import { getStorefrontProducts } from '@/lib/storefront/catalog';
-import type { Product } from '@/data/products';
+import { resolveStorefrontProductById, type Product } from '@/data/products';
 import { calculateItemPriceWithOfferLimit } from '@/lib/storefront/wholesale-pricing';
 import { aggregateAndValidateCartItems } from '@/lib/storefront/cart-items';
 import {
@@ -125,6 +125,7 @@ export async function POST(request: Request) {
       quantity: number;
       unitPrice: number;
       totalPrice: number;
+      taxRate: number;
     }[] = [];
 
     let aggregatedItems;
@@ -141,7 +142,7 @@ export async function POST(request: Request) {
       const pid = item.productId;
       const qty = item.quantity;
 
-      const p = catalog.find((x: Product) => x.id === pid);
+      const p = resolveStorefrontProductById(catalog, pid);
       if (!p) {
         return NextResponse.json(
           { error: `Product #${pid} was not found in the wholesale catalog.` },
@@ -177,6 +178,13 @@ export async function POST(request: Request) {
       const lineSubtotal = priceResult.totalPrice;
       const unitWholesalePrice = Math.round(lineSubtotal / qty);
 
+      const itemTaxRate =
+        typeof p.wholesaleTaxRate === 'number' && p.wholesaleTaxRate >= 0
+          ? p.wholesaleTaxRate
+          : typeof p.taxRate === 'number' && p.taxRate >= 0
+            ? p.taxRate
+            : 18;
+
       subtotal += lineSubtotal;
       validatedItems.push({
         productId: p.id,
@@ -187,6 +195,7 @@ export async function POST(request: Request) {
         quantity: qty,
         unitPrice: unitWholesalePrice,
         totalPrice: lineSubtotal,
+        taxRate: itemTaxRate,
       });
     }
 
@@ -305,9 +314,16 @@ export async function POST(request: Request) {
     const isRazorpay = paymentMethod === 'Razorpay' || paymentMethod === 'razorpay';
     const isCod = !isRazorpay && action !== 'create-razorpay-order';
 
-    // When wholesale buyer selects COD, do not add GST; when Razorpay/Online, 18% GST is added
-    const gstRate = isCod ? 0 : 0.18;
-    const gstAmount = Math.round(discountedSubtotal * gstRate);
+    // When wholesale buyer selects COD, do not add GST; when Razorpay/Online, compute per-product GST rate proportionally after coupon discount
+    const discountRatio = subtotal > 0 ? discountedSubtotal / subtotal : 0;
+    const gstAmount = isCod
+      ? 0
+      : Math.round(
+          validatedItems.reduce((sum, it) => {
+            const rate = typeof it.taxRate === 'number' && it.taxRate >= 0 ? it.taxRate : 18;
+            return sum + it.totalPrice * discountRatio * (rate / 100);
+          }, 0)
+        );
 
     // Calculate authoritative B2B Logistics & Commercial Freight from DB Store settings
     let shippingAmount = 0;
@@ -332,12 +348,12 @@ export async function POST(request: Request) {
         : ['Seat Covers', '7D & All-Weather Floor Mats', 'Boot & Trunk Liners'];
 
       const hasBulkyItems = bulkyEnabled && validatedItems.some((it) => {
-        const prod = catalog.find((x) => x.id === it.productId);
+        const prod = resolveStorefrontProductById(catalog, it.productId);
         const cat = (prod?.c || '').trim().toLowerCase();
         const name = (it.productName || '').trim().toLowerCase();
         return bulkyCategories.some((bc) => {
           const bcl = bc.trim().toLowerCase();
-          return (bcl && cat.includes(bcl)) || (bcl && bcl.includes(cat)) || (bcl && name.includes(bcl));
+          return Boolean(bcl && ((cat && (cat.includes(bcl) || bcl.includes(cat))) || name.includes(bcl)));
         });
       });
       const bulkySurcharge = hasBulkyItems ? bulkyFee : 0;

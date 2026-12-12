@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState, Suspense } from 'react
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useApp } from '@/context/AppContext';
-import { formatINR } from '@/data/products';
+import { formatINR, resolveStorefrontProductById } from '@/data/products';
 import { loadStorefrontOrder } from '@/lib/storefront/order-client';
 import type { StorefrontOrderSnapshot } from '@/lib/storefront/order-types';
 import {
@@ -214,20 +214,27 @@ function OrderTrackingContent() {
     return () => controller.abort();
   }, [fetchOrder]);
 
-  const trackingNum = localOrder?.trackingNumber || serverOrder?.trackingNumber || '';
-  const carrier = localOrder?.carrier || serverOrder?.carrier || 'CarXen Express Delivery';
-  const trackingUrl = localOrder?.trackingUrl || serverOrder?.trackingUrl;
-  const estimatedDelivery = localOrder?.estimatedDelivery || serverOrder?.estimatedDelivery || '';
+  const trackingNum = serverOrder?.trackingNumber || localOrder?.trackingNumber || '';
+  const carrier = serverOrder?.carrier || localOrder?.carrier || 'CarXen Express Delivery';
+  const trackingUrl = serverOrder?.trackingUrl || localOrder?.trackingUrl;
+  const estimatedDelivery = serverOrder?.estimatedDelivery || localOrder?.estimatedDelivery || '';
 
   const customerName =
-    localOrder?.shippingAddress?.name || serverOrder?.customer?.name || 'Customer';
+    serverOrder?.customer?.name || localOrder?.shippingAddress?.name || 'Customer';
 
-  const address = localOrder?.shippingAddress || {
-    addressLine1: serverOrder?.shippingAddress?.addressLine1 || 'Kashmere Gate',
-    city: serverOrder?.shippingAddress?.city || 'Delhi',
-    postalCode: serverOrder?.shippingAddress?.postalCode || '110006',
-    phone: serverOrder?.customer?.phone || '',
-  };
+  const address = serverOrder?.shippingAddress
+    ? {
+        addressLine1: serverOrder.shippingAddress.addressLine1 || '',
+        city: serverOrder.shippingAddress.city || '',
+        postalCode: serverOrder.shippingAddress.postalCode || '',
+        phone: serverOrder.customer?.phone || localOrder?.shippingAddress?.phone || '',
+      }
+    : localOrder?.shippingAddress || {
+        addressLine1: '',
+        city: '',
+        postalCode: '',
+        phone: '',
+      };
 
   const handleCopyTracking = () => {
     if (navigator.clipboard) {
@@ -238,35 +245,53 @@ function OrderTrackingContent() {
     }
   };
 
-  // Determine items
-  const items = localOrder?.items?.map((it) => ({
-    id: it.productId,
-    name: it.name,
-    quantity: it.quantity,
-    unitPrice: it.unitPrice,
-    lineSubtotal: it.lineSubtotal,
-    image: it.image,
-    product: products.find((p) => p.id === it.productId),
-  })) ||
-    serverOrder?.items?.map((it) => ({
-      id: it.productId,
-      name: it.name,
-      quantity: it.quantity,
-      unitPrice: it.unitPrice,
-      lineSubtotal: it.lineSubtotal,
-      image: undefined,
-      product: products.find((p) => p.id === it.productId),
-    })) ||
-    [];
+  // Determine items (prefer live server order, enriched with local image fallback)
+  const localItemImageById = new Map<number, string>();
+  const localItemImageByName = new Map<string, string>();
+  for (const li of localOrder?.items || []) {
+    if (li.image) {
+      localItemImageById.set(Number(li.productId), li.image);
+      if (li.name) localItemImageByName.set(li.name.trim().toLowerCase(), li.image);
+    }
+  }
 
-  const subtotal = localOrder?.subtotal ?? serverOrder?.subtotal ?? 0;
-  const discountAmount = localOrder?.discountAmount ?? serverOrder?.discountAmount ?? 0;
-  const shippingAmount = localOrder?.shippingAmount ?? serverOrder?.shippingAmount ?? 0;
-  const totalAmount = localOrder?.totalAmount ?? serverOrder?.totalAmount ?? 0;
+  const items = serverOrder?.items?.length
+    ? serverOrder.items.map((it) => {
+        const numericId = Number(it.productId);
+        const resolvedProduct = Number.isFinite(numericId)
+          ? resolveStorefrontProductById(products, numericId)
+          : products.find((p) => p.n.trim().toLowerCase() === (it.name || '').trim().toLowerCase());
+        return {
+          id: it.productId,
+          name: it.name,
+          quantity: it.quantity,
+          unitPrice: it.unitPrice,
+          lineSubtotal: it.lineSubtotal,
+          image:
+            (Number.isFinite(numericId) ? localItemImageById.get(numericId) : undefined) ||
+            localItemImageByName.get((it.name || '').trim().toLowerCase()) ||
+            resolvedProduct?.image,
+          product: resolvedProduct,
+        };
+      })
+    : localOrder?.items?.map((it) => ({
+        id: it.productId,
+        name: it.name,
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+        lineSubtotal: it.lineSubtotal,
+        image: it.image,
+        product: resolveStorefrontProductById(products, Number(it.productId)),
+      })) || [];
 
-  const paymentMethod = localOrder?.paymentMethod || serverOrder?.paymentMethod || 'Credit / Debit Card';
-  const paymentStatus = localOrder?.paymentStatus || serverOrder?.paymentStatus || 'PAID';
-  const placedAtDate = localOrder?.placedAt || serverOrder?.placedAt;
+  const subtotal = serverOrder?.subtotal ?? localOrder?.subtotal ?? 0;
+  const discountAmount = serverOrder?.discountAmount ?? localOrder?.discountAmount ?? 0;
+  const shippingAmount = serverOrder?.shippingAmount ?? localOrder?.shippingAmount ?? 0;
+  const totalAmount = serverOrder?.totalAmount ?? localOrder?.totalAmount ?? 0;
+
+  const paymentMethod = serverOrder?.paymentMethod || localOrder?.paymentMethod || 'Credit / Debit Card';
+  const paymentStatus = serverOrder?.paymentStatus || localOrder?.paymentStatus || 'PAID';
+  const placedAtDate = serverOrder?.placedAt || localOrder?.placedAt;
 
   const progressStatus: OrderProgressStatus = serverOrder
     ? normalizeOrderStatus(serverOrder.fulfillmentStatus || serverOrder.status)

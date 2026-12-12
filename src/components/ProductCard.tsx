@@ -70,7 +70,7 @@ export function ProductCard({
     const tints =
       product.tintOptions && product.tintOptions.length > 0
         ? product.tintOptions
-        : TINT_OPTIONS;
+        : [];
     return tints.map((t) => ({
       name: t[0],
       filter: t[1],

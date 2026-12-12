@@ -72,7 +72,7 @@ export function CartDrawer() {
     const name = (entry.product.n || '').trim().toLowerCase();
     return bulkyCategories.some((bc) => {
       const bcl = bc.trim().toLowerCase();
-      return (bcl && cat.includes(bcl)) || (bcl && bcl.includes(cat)) || (bcl && name.includes(bcl));
+      return Boolean(bcl && ((cat && (cat.includes(bcl) || bcl.includes(cat))) || name.includes(bcl)));
     });
   });
   const bulkySurcharge = hasBulkyItems ? bulkyFee : 0;

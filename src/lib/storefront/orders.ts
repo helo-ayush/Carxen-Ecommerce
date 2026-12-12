@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { sanitizeOrderFreeText } from '@/lib/server/validation';
 import { getStorefrontProducts } from './catalog';
+import { resolveStorefrontProductById } from '@/data/products';
 import { isOrderAccessToken } from './order-access';
 import type {
   StorefrontCheckoutRequest,
@@ -533,7 +534,7 @@ export async function placeStorefrontOrder(
       requestedByProduct.set(item.productId, (requestedByProduct.get(item.productId) ?? 0) + item.quantity);
     }
     for (const [productId, requestedQty] of requestedByProduct.entries()) {
-      const prod = products.find((p) => p.id === productId);
+      const prod = resolveStorefrontProductById(products, productId);
       if (prod?.isCustomProduct && typeof prod.stockCount === 'number') {
         if (prod.stockCount <= 0) {
           throw new StorefrontOrderError(`"${prod.n}" is currently out of stock.`, 409, 'out_of_stock');

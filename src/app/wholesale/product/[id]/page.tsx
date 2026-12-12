@@ -160,7 +160,23 @@ export default function WholesaleProductDetailPage() {
     }
   }, [authLoading, id, isWholesaleApproved, router, user]);
 
-  const product = useMemo(() => products.find((p) => p.id === id), [id, products]);
+  const resolved = useMemo(() => {
+    for (const p of products) {
+      if (p.id === id) {
+        return { product: p, initialColorIdx: 0 };
+      }
+      if (Array.isArray(p.colors) && p.colors.length > 0) {
+        const matchIdx = p.colors.findIndex((c) => Number(c.variantId) === id);
+        if (matchIdx >= 0) {
+          return { product: p, initialColorIdx: matchIdx };
+        }
+      }
+    }
+    return null;
+  }, [id, products]);
+
+  const product = resolved?.product;
+  const initialColorIdx = resolved?.initialColorIdx ?? 0;
 
   if (authLoading || !user || !isWholesaleApproved) {
     return null;
@@ -188,10 +204,10 @@ export default function WholesaleProductDetailPage() {
     );
   }
 
-  return <WholesaleProductDetailContent product={product} />;
+  return <WholesaleProductDetailContent key={`${product.id}-${initialColorIdx}`} product={product} initialColorIdx={initialColorIdx} />;
 }
 
-function WholesaleProductDetailContent({ product }: { product: Product }) {
+function WholesaleProductDetailContent({ product, initialColorIdx = 0 }: { product: Product; initialColorIdx?: number }) {
   const router = useRouter();
   const {
     b2bProfile,
@@ -202,16 +218,20 @@ function WholesaleProductDetailContent({ product }: { product: Product }) {
     showToast,
   } = useApp();
 
+  const [selectedColorIdx, setSelectedColorIdx] = useState<number>(initialColorIdx);
+  const activeColorVariant = product.colors?.[selectedColorIdx];
+  const effectiveVariantId = activeColorVariant?.variantId ?? product.id;
   const moq = Math.max(1, product.b2bMoq || 5);
   const isCustom = Boolean(product.isCustomProduct);
-  const maxCustomQty = isCustom ? Math.max(0, Math.floor(product.stockCount ?? 0)) : null;
-  const isOutOfStock = isCustom && (product.inStock === false || (maxCustomQty ?? 0) <= 0);
+  const variantStock = activeColorVariant?.stockCount !== undefined ? activeColorVariant.stockCount : product.stockCount;
+  const variantInStock = activeColorVariant?.inStock !== undefined ? activeColorVariant.inStock : product.inStock;
+  const maxCustomQty = isCustom && variantStock !== null && variantStock !== undefined ? Math.max(0, Math.floor(variantStock)) : null;
+  const isOutOfStock = isCustom && (variantInStock === false || (maxCustomQty !== null && maxCustomQty <= 0));
   const insufficientForMoq = isCustom && !isOutOfStock && maxCustomQty !== null && maxCustomQty < moq;
   const cannotOrder = isOutOfStock || insufficientForMoq;
-  const rawInitialQty = wholesaleBasket[product.id] || moq;
+  const rawInitialQty = wholesaleBasket[effectiveVariantId] || moq;
   const initialQty = maxCustomQty !== null && maxCustomQty >= moq ? Math.min(rawInitialQty, maxCustomQty) : rawInitialQty;
   const [quantity, setQuantity] = useState<number>(initialQty);
-  const [selectedColorIdx, setSelectedColorIdx] = useState<number>(0);
   const [activeThumbIndex, setActiveThumbIndex] = useState<number>(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState<boolean>(false);
   const [isHoverZooming, setIsHoverZooming] = useState<boolean>(false);
@@ -227,15 +247,16 @@ function WholesaleProductDetailContent({ product }: { product: Product }) {
   const [activeTab, setActiveTab] = useState<'specs' | 'fitment' | 'install' | 'box' | 'procurement'>('specs');
   const [isAdding, setIsAdding] = useState<boolean>(false);
 
-  // Keep stepper synced if basket updates externally
+  // Keep stepper synced if basket updates externally or colour changes
   useEffect(() => {
-    if (wholesaleBasket[product.id] && wholesaleBasket[product.id] >= moq) {
+    const basketQty = wholesaleBasket[effectiveVariantId];
+    if (basketQty && basketQty >= moq) {
       const next = maxCustomQty !== null && maxCustomQty >= moq
-        ? Math.min(wholesaleBasket[product.id], maxCustomQty)
-        : wholesaleBasket[product.id];
+        ? Math.min(basketQty, maxCustomQty)
+        : basketQty;
       setQuantity(next);
     }
-  }, [wholesaleBasket, product.id, moq, maxCustomQty]);
+  }, [wholesaleBasket, effectiveVariantId, moq, maxCustomQty]);
 
   const tiers = useMemo(() => getWholesaleTiers(product), [product]);
   const activeTier = useMemo(() => getActiveWholesaleTier(product, quantity), [product, quantity]);
@@ -260,7 +281,7 @@ function WholesaleProductDetailContent({ product }: { product: Product }) {
     const tints =
       product.tintOptions && product.tintOptions.length > 0
         ? product.tintOptions
-        : TINT_OPTIONS;
+        : [];
     return tints.map((t) => ({
       name: t[0],
       filter: t[1],
@@ -381,7 +402,7 @@ function WholesaleProductDetailContent({ product }: { product: Product }) {
     }
     const safeQty = maxCustomQty !== null ? Math.min(maxCustomQty, Math.max(moq, quantity)) : Math.max(moq, quantity);
     setIsAdding(true);
-    addToWholesaleBasket(product.id, safeQty);
+    addToWholesaleBasket(effectiveVariantId, safeQty);
     setTimeout(() => setIsAdding(false), 700);
   };
 

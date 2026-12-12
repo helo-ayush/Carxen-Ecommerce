@@ -384,7 +384,7 @@ export default function CheckoutPage() {
     const name = (entry.product.n || '').trim().toLowerCase();
     return bulkyCategories.some((bc) => {
       const bcl = bc.trim().toLowerCase();
-      return (bcl && cat.includes(bcl)) || (bcl && bcl.includes(cat)) || (bcl && name.includes(bcl));
+      return Boolean(bcl && ((cat && (cat.includes(bcl) || bcl.includes(cat))) || name.includes(bcl)));
     });
   });
   const bulkySurcharge = hasBulkyItems ? bulkyFee : 0;
@@ -406,8 +406,16 @@ export default function CheckoutPage() {
   const shippingCost = totalShippingAndHandling;
   const finalTotal = discountedProductSubtotal + totalShippingAndHandling;
 
-  // Statutory 18% GST Breakdown (B2C Retail prices are Inclusive of GST)
-  const taxableCartAmount = Math.round((discountedProductSubtotal / 1.18) * 100) / 100;
+  // Per-product GST Breakdown (B2C Retail prices are Inclusive of each product's configured GST slab)
+  const b2cRawSubtotal = cartEntries.reduce((sum, entry) => sum + entry.product.p * entry.qty, 0);
+  const b2cDiscountRatio = b2cRawSubtotal > 0 ? discountedProductSubtotal / b2cRawSubtotal : 0;
+  const taxableCartAmount = Math.round(
+    cartEntries.reduce((sum, entry) => {
+      const rate = typeof entry.product.taxRate === 'number' && entry.product.taxRate >= 0 ? entry.product.taxRate : 18;
+      const discountedLine = entry.product.p * entry.qty * b2cDiscountRatio;
+      return sum + (rate > 0 ? discountedLine / (1 + rate / 100) : discountedLine);
+    }, 0) * 100
+  ) / 100;
   const totalGstAmount = Math.round((discountedProductSubtotal - taxableCartAmount) * 100) / 100;
   const selectedAddress = addresses.find((a) => a.id === selectedAddressId);
   const destinationState = (newAddress.state || selectedAddress?.state || 'Delhi').trim().toLowerCase();

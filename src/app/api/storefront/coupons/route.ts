@@ -90,6 +90,9 @@ export async function GET(request: Request) {
           value: Number(c.discountValue) || 0,
           status: 'Active',
           minimumOrder: Number(c.minimumOrderAmount) || 0,
+          ...(c.maxDiscountAmount != null && Number(c.maxDiscountAmount) > 0
+            ? { maxDiscountAmount: Number(c.maxDiscountAmount) }
+            : {}),
           audience: c.audience || 'All customers',
           description: rules.description || c.name,
         };

@@ -34,6 +34,7 @@ export interface EcommerceProductRow {
   storeId: StoreId;
   itemMasterId?: string | null;
   categoryId?: string | null;
+  brandId?: string | null;
   slug: string;
   name: string;
   sku?: string | null;
@@ -112,6 +113,7 @@ const PRODUCT_COLUMNS = [
   'storeId',
   'itemMasterId',
   'categoryId',
+  'brandId',
   'slug',
   'name',
   'sku',
@@ -138,10 +140,13 @@ const PRODUCT_COLUMNS = [
   'images',
   'tags',
   'colors',
+  'installation',
   'isCombo',
   'comboItems',
   'wholesalePrice',
   'b2bMoq',
+  'taxCategory',
+  'taxRate',
 ].join(', ');
 
 const ART_KEYS = ['seat', 'mats', 'wheel', 'pillow', 'arm', 'trunk'] as const;
@@ -461,6 +466,16 @@ function mapProductRow(
     ? (specsObj.descriptionBlocks as Product['descriptionBlocks'])
     : undefined;
 
+  const resolvedTaxRate = (() => {
+    const raw = asFiniteNumber(row.taxRate) ?? asFiniteNumber(specsObj.taxRate);
+    return raw !== null && raw >= 0 ? raw : 18;
+  })();
+  const resolvedWholesaleTaxRate = (() => {
+    const rawWs = asFiniteNumber(row.wholesaleTaxRate) ?? asFiniteNumber(specsObj.wholesaleTaxRate);
+    return rawWs !== null && rawWs >= 0 ? rawWs : resolvedTaxRate;
+  })();
+  const resolvedTaxCategory = asNonEmptyString(row.taxCategory) ?? asNonEmptyString(specsObj.taxCategory) ?? `GST_${resolvedTaxRate}`;
+
   return {
     id,
     n: name,
@@ -549,16 +564,14 @@ function mapProductRow(
           return asFiniteNumber(s.wholesaleTier3Discount);
         })()
       : undefined,
+    taxCategory: resolvedTaxCategory,
+    taxRate: resolvedTaxRate,
+    wholesaleTaxRate: resolvedWholesaleTaxRate,
     taxBreakdown: isWholesale
       ? (() => {
           const parsed = asFiniteNumber(row.wholesalePrice);
           const wsPrice = parsed !== null && parsed > 0 ? parsed : Math.round(price * 0.6);
-          const s = row.specifications && typeof row.specifications === 'object' ? (row.specifications as Record<string, unknown>) : {};
-          const rawWsRate = asFiniteNumber(row.wholesaleTaxRate) ?? asFiniteNumber(s.wholesaleTaxRate);
-          const rawRate = rawWsRate !== null && rawWsRate >= 0
-            ? rawWsRate
-            : (asFiniteNumber(row.taxRate) ?? asFiniteNumber(s.taxRate));
-          const gstPercent = rawRate !== null && rawRate >= 0 ? rawRate : 18;
+          const gstPercent = resolvedWholesaleTaxRate;
           const basePriceExGst = gstPercent > 0 ? Math.round(wsPrice / (1 + gstPercent / 100)) : wsPrice;
           const gstAmount = wsPrice - basePriceExGst;
           return {

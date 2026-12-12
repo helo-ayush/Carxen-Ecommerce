@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
-import { formatINR } from '@/data/products';
+import { formatINR, resolveStorefrontProductById } from '@/data/products';
 import type { Product } from '@/data/products';
 import { calculateItemPriceWithOfferLimit } from '@/lib/storefront/wholesale-pricing';
 import { WholesaleQtyStepper } from '@/components/wholesale/WholesaleQtyStepper';
@@ -275,7 +275,7 @@ export default function WholesaleOrderBasketPage() {
   const basketLineItems = useMemo(() => {
     return Object.entries(wholesaleBasket)
       .map(([idStr, qty]) => {
-        const p = products.find((x) => x.id === Number(idStr));
+        const p = resolveStorefrontProductById(products, Number(idStr));
         if (!p) return null;
         const moq = Math.max(1, p.b2bMoq || 5);
         const priceResult = calculateItemPriceWithOfferLimit(p, qty, true);
@@ -329,9 +329,22 @@ export default function WholesaleOrderBasketPage() {
 
   const couponDiscount = couponValidation?.valid ? couponValidation.discountAmount : 0;
   const discountedSubtotal = Math.max(0, totalSubtotal - couponDiscount);
-  // When wholesale buyer selects COD, do not add GST; when Razorpay/Online, add 18% GST
+  // When wholesale buyer selects COD, do not add GST; when Razorpay/Online, compute per-product GST rate proportionally after coupon discount
   const isCod = paymentOption === 'cod';
-  const gstAmount = isCod ? 0 : Math.round(discountedSubtotal * 0.18);
+  const discountRatio = totalSubtotal > 0 ? discountedSubtotal / totalSubtotal : 0;
+  const gstAmount = isCod
+    ? 0
+    : Math.round(
+        basketLineItems.reduce((sum, item) => {
+          const rate =
+            typeof item.product.wholesaleTaxRate === 'number' && item.product.wholesaleTaxRate >= 0
+              ? item.product.wholesaleTaxRate
+              : typeof item.product.taxRate === 'number' && item.product.taxRate >= 0
+                ? item.product.taxRate
+                : 18;
+          return sum + item.totalPrice * discountRatio * (rate / 100);
+        }, 0)
+      );
 
   // Dynamic B2B Logistics and Commercial Freight Rules
   const shippingConfig = storefrontConfig?.shipping;
@@ -354,7 +367,7 @@ export default function WholesaleOrderBasketPage() {
     const name = (item.product.n || '').trim().toLowerCase();
     return bulkyCategories.some((bc) => {
       const bcl = bc.trim().toLowerCase();
-      return (bcl && cat.includes(bcl)) || (bcl && bcl.includes(cat)) || (bcl && name.includes(bcl));
+      return Boolean(bcl && ((cat && (cat.includes(bcl) || bcl.includes(cat))) || name.includes(bcl)));
     });
   });
   const bulkySurcharge = hasBulkyItems ? bulkyFee : 0;

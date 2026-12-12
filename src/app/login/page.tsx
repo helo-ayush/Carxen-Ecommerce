@@ -22,7 +22,11 @@ function LoginForm() {
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const redirectUrl = searchParams.get('redirect') || searchParams.get('next') || '/account';
+  const rawRedirect = (searchParams.get('redirect') || searchParams.get('next') || '').trim();
+  const redirectUrl =
+    rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') && !rawRedirect.includes('\\')
+      ? rawRedirect
+      : '/account';
 
   useEffect(() => {
     const errorParam = searchParams.get('error');

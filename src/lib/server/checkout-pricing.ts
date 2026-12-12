@@ -1,4 +1,5 @@
 import { getStorefrontProducts } from '@/lib/storefront/catalog';
+import { resolveStorefrontProductById } from '@/data/products';
 import { calculateItemPriceWithOfferLimit } from '@/lib/storefront/wholesale-pricing';
 import { validateCoupon, type WholesaleBuyerContext, type StorefrontCoupon } from '@/lib/storefront/coupons';
 import { aggregateAndValidateCartItems, RETAIL_MAX_QTY_PER_LINE } from '@/lib/storefront/cart-items';
@@ -48,8 +49,9 @@ export async function calculateAuthoritativeCartTotals(
   const maxQty = params.buyerContext?.isWholesaleApproved ? 10_000 : RETAIL_MAX_QTY_PER_LINE;
   const aggregatedItems = aggregateAndValidateCartItems(params.items, { maxQtyPerLine: maxQty });
 
-  // Fetch verified product catalog
-  const catalog = await getStorefrontProducts();
+  // Fetch verified product catalog (include wholesale pricing tiers when buyer is B2B approved)
+  const isWholesaleBuyer = Boolean(params.buyerContext?.isWholesaleApproved);
+  const catalog = await getStorefrontProducts({ isWholesale: isWholesaleBuyer });
   const products = catalog.products;
 
   let subtotal = 0;
@@ -57,7 +59,7 @@ export async function calculateAuthoritativeCartTotals(
 
   for (const item of aggregatedItems) {
     const qty = item.quantity;
-    const product = products.find((p) => p.id === item.productId);
+    const product = resolveStorefrontProductById(products, item.productId);
 
     if (!product) {
       throw new Error(`Product #${item.productId} was not found in the verified catalog.`);
@@ -184,7 +186,7 @@ export async function calculateAuthoritativeCartTotals(
     const name = (item.name || '').trim().toLowerCase();
     return bulkyCategories.some((bc) => {
       const bcl = bc.trim().toLowerCase();
-      return (bcl && cat.includes(bcl)) || (bcl && bcl.includes(cat)) || (bcl && name.includes(bcl));
+      return Boolean(bcl && ((cat && (cat.includes(bcl) || bcl.includes(cat))) || name.includes(bcl)));
     });
   });
   const bulkySurcharge = hasBulkyItems ? bulkyFee : 0;
